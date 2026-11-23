@@ -2,7 +2,7 @@ import { Redis } from "@upstash/redis";
 
 const SUPABASE_URL = "https://qzjkoyqmjueosevzhxqa.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_jtcdZj5GJlxsbjUzKlLoFQ_u2IqjtuS";
-const CACHE_TTL_SECONDS = 5;
+const CACHE_TTL_SECONDS = 10;
 
 function send(res, status, body, cacheStatus) {
   res.statusCode = status;
