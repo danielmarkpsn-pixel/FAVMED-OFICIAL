@@ -85,6 +85,28 @@
     signedUrlCache.set(key, { url, expiresAt: Date.now() + 3300000 });
     return url;
   }
+  async function createSignedUrls(bucket, paths) {
+    const uniquePaths = Array.from(new Set((paths || []).filter(path => typeof path === "string" && path)));
+    const urls = new Map();
+    const missing = [];
+    for (const path of uniquePaths) {
+      const cached = signedUrlCache.get(bucket + ":" + path);
+      if (cached && cached.expiresAt > Date.now()) urls.set(path, cached.url);
+      else missing.push(path);
+    }
+    if (missing.length) {
+      const { data, error } = await client.storage.from(bucket).createSignedUrls(missing, 3600);
+      if (error) throw error;
+      for (const item of data || []) {
+        if (!item || !item.path || !item.signedUrl) continue;
+        const url = item.signedUrl;
+        signedUrlCache.set(bucket + ":" + item.path, { url, expiresAt: Date.now() + 3300000 });
+        urls.set(item.path, url);
+      }
+    }
+    return urls;
+  }
+
   async function hydratePatientDocuments(queue) {
     await Promise.all(queue.map(async patient => {
       if (patient && patient.document && patient.document.path) {
@@ -205,6 +227,22 @@
         }
         data = await response.json();
       } else {
+        let observedVersion = null;
+        try {
+          observedVersion = Number(await rpc("favmed_get_queue_version"));
+        } catch (error) {
+          // Older deployments remain compatible until the version RPC migration is applied.
+          if (!isMissingRpc(error)) throw error;
+        }
+        if (
+          Number.isFinite(observedVersion) &&
+          Array.isArray(lastQueueSnapshot) &&
+          observedVersion === lastQueueSnapshotVersion &&
+          queueWritesInProgress === 0
+        ) {
+          queueVersion = Math.max(queueVersion, observedVersion);
+          return cloneQueueSnapshot(lastQueueSnapshot);
+        }
         data = await rpc("favmed_get_queue");
       }
       queueVersion = Math.max(queueVersion, Number(data && data.version || 0));
@@ -216,7 +254,7 @@
           if (version <= lastQueueSnapshotVersion) localQueueWriteVersions.delete(version);
         }
       }
-      return publicMode ? queue : await hydratePatientDocuments(queue);
+      return queue;
     },
     async writeQueue(queue) {
       await authReady;
@@ -344,6 +382,16 @@
         }
       }
     },
+    async getPatientDocumentUrl(path) {
+      await authReady;
+      if (!currentProfile || !["master", "recepcao", "profissional"].includes(currentProfile.role)) {
+        throw new Error("Perfil sem permissão para acessar documentos de pacientes.");
+      }
+      if (typeof path !== "string" || !path.startsWith("patients/")) {
+        throw new Error("Caminho do documento inválido.");
+      }
+      return await createSignedUrl("favmed-documents", path);
+    },
     async uploadPatientDocument(patientId, file) {
       await authReady;
       if (!currentProfile || !["master", "recepcao"].includes(currentProfile.role)) {
@@ -373,15 +421,18 @@
       });
       if (error) throw error;
       const files = (data || []).filter(item => item && item.id && item.name);
-      return await Promise.all(files.map(async item => {
+      const paths = files.map(item => "media/" + item.name);
+      const signedUrls = await createSignedUrls("favmed-media", paths);
+      return files.map(item => {
         const path = "media/" + item.name;
-        const signedUrl = await createSignedUrl("favmed-media", path);
+        const signedUrl = signedUrls.get(path);
+        if (!signedUrl) throw new Error("Não foi possível gerar o link de um arquivo da apresentação.");
         const displayName = item.name.replace(/^\d+_/, "");
         const type = item.metadata && (item.metadata.mimetype || item.metadata.contentType) ||
           (/\.(mp4|webm|ogg|mov|m4v)$/i.test(displayName) ? "video/" + displayName.split(".").pop().toLowerCase() :
            /\.(png|jpg|jpeg|gif|webp|avif)$/i.test(displayName) ? "image/" + displayName.split(".").pop().toLowerCase() : "application/octet-stream");
         return { name: displayName, type, url: signedUrl };
-      }));
+      });
     },
     async uploadSlideshow(file, onProgress) {
       await authReady;
