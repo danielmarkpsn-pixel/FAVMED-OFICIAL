@@ -12,11 +12,15 @@
   // which applies a short-lived Redis cache and falls back to Supabase.
   let queueVersion = 0;
   let lastQueueSnapshot = null;
+  // Version represented by lastQueueSnapshot, distinct from the highest event/write seen.
+  let lastQueueSnapshotVersion = 0;
+  const localQueueWriteVersions = new Set();
   let queueReadSequence = 0;
   let queueWritesInProgress = 0;
   let pendingQueueChangeCallback = null;
-  let deferredQueueVersion = 0;
+  const deferredQueueVersions = new Set();
   let deferredQueueChange = false;
+  let deferredQueueUnknownVersion = false;
   let currentProfile = null;
   let resolveAuth;
   let writeChain = Promise.resolve();
@@ -52,6 +56,15 @@
       error.code === "42883" ||
       /could not find the function|function .* does not exist|schema cache.*function/i.test(error.message || "")
     );
+  }
+  function rememberLocalQueueVersion(version) {
+    const value = Number(version);
+    if (!Number.isFinite(value) || value <= 0) return;
+    localQueueWriteVersions.add(value);
+    // Bound memory if a Realtime event is delayed or dropped.
+    while (localQueueWriteVersions.size > 64) {
+      localQueueWriteVersions.delete(localQueueWriteVersions.values().next().value);
+    }
   }
   function cloneQueueSnapshot(queue) {
     return (Array.isArray(queue) ? queue : []).map(patient => {
@@ -145,10 +158,19 @@
             if (!active) return;
             const rawVersion = payload && (payload.version ?? (payload.payload && payload.payload.version));
             const version = Number(rawVersion);
-            if (Number.isFinite(version) && version > 0 && version <= queueVersion) return;
+            if (Number.isFinite(version) && version > 0) {
+              // Ignore only a version known to have been committed by this page,
+              // or one already represented by the last authoritative read.
+              if (localQueueWriteVersions.has(version)) {
+                localQueueWriteVersions.delete(version);
+                return;
+              }
+              if (version <= lastQueueSnapshotVersion) return;
+            }
             if (queueWritesInProgress > 0) {
               deferredQueueChange = true;
-              if (Number.isFinite(version) && version > 0) deferredQueueVersion = Math.max(deferredQueueVersion, version);
+              if (Number.isFinite(version) && version > 0) deferredQueueVersions.add(version);
+              else deferredQueueUnknownVersion = true;
               return;
             }
             if (Number.isFinite(version) && version > 0) queueVersion = Math.max(queueVersion, version);
@@ -189,6 +211,10 @@
       const queue = Array.isArray(data && data.queue) ? data.queue : [];
       if (!publicMode && readSequence === queueReadSequence && queueWritesInProgress === 0) {
         lastQueueSnapshot = cloneQueueSnapshot(queue);
+        lastQueueSnapshotVersion = Number(data && data.version || 0);
+        for (const version of localQueueWriteVersions) {
+          if (version <= lastQueueSnapshotVersion) localQueueWriteVersions.delete(version);
+        }
       }
       return publicMode ? queue : await hydratePatientDocuments(queue);
     },
@@ -244,7 +270,12 @@
                   patient: change.newPatient
                 }))
               });
-              queueVersion = Math.max(queueVersion, Number(data && data.version || queueVersion + 1));
+              const previousVersion = queueVersion;
+              const committedVersion = Number(data && data.version || previousVersion + 1);
+              queueVersion = Math.max(queueVersion, committedVersion);
+              if (data && data.changed !== false && committedVersion > previousVersion) {
+                rememberLocalQueueVersion(committedVersion);
+              }
               appliedChanges = changes.length;
             } catch (error) {
               // Keep compatibility with projects where the batch migration has not
@@ -256,7 +287,10 @@
                   p_patient: change.newPatient,
                   p_expected_patient: change.oldPatient
                 });
-                queueVersion = Number(data && data.version || queueVersion + 1);
+                const previousVersion = queueVersion;
+                const committedVersion = Number(data && data.version || previousVersion + 1);
+                queueVersion = Math.max(queueVersion, committedVersion);
+                if (committedVersion > previousVersion) rememberLocalQueueVersion(committedVersion);
                 if (change.newPatient) committed.set(change.id, change.newPatient);
                 else committed.delete(change.id);
                 appliedChanges++;
@@ -288,17 +322,24 @@
       } finally {
         queueWritesInProgress = Math.max(0, queueWritesInProgress - 1);
         if (queueWritesInProgress === 0 && deferredQueueChange) {
-          const version = deferredQueueVersion;
-          deferredQueueVersion = 0;
-          deferredQueueChange = false;
-          if (version > 0 && version > queueVersion) {
-            queueVersion = version;
-            if (typeof pendingQueueChangeCallback === "function") {
-              pendingQueueChangeCallback({ version });
+          let shouldRefresh = deferredQueueUnknownVersion;
+          let newestDeferredVersion = 0;
+          for (const version of deferredQueueVersions) {
+            if (localQueueWriteVersions.has(version)) {
+              localQueueWriteVersions.delete(version);
+            } else if (version > lastQueueSnapshotVersion) {
+              shouldRefresh = true;
+              newestDeferredVersion = Math.max(newestDeferredVersion, version);
             }
-          } else if (version <= 0 && typeof pendingQueueChangeCallback === "function") {
-            // If the server omitted a version, retain correctness and refresh once.
-            pendingQueueChangeCallback({});
+          }
+          deferredQueueVersions.clear();
+          deferredQueueUnknownVersion = false;
+          deferredQueueChange = false;
+          if (newestDeferredVersion > 0) queueVersion = Math.max(queueVersion, newestDeferredVersion);
+          if (shouldRefresh && typeof pendingQueueChangeCallback === "function") {
+            // A remote commit may have been merged before this write completed.
+            // Refresh even when its version is lower than our own commit version.
+            pendingQueueChangeCallback(newestDeferredVersion > 0 ? { version: newestDeferredVersion } : {});
           }
         }
       }
