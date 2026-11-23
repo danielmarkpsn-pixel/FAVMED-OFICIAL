@@ -107,19 +107,6 @@
     return urls;
   }
 
-  async function hydratePatientDocuments(queue) {
-    await Promise.all(queue.map(async patient => {
-      if (patient && patient.document && patient.document.path) {
-        try {
-          patient.document.url = await createSignedUrl("favmed-documents", patient.document.path);
-        } catch (_) {
-          patient.document.url = "";
-        }
-      }
-    }));
-    return queue;
-  }
-
   async function uploadResumable(bucket, path, file, onProgress) {
     if (!window.tus || typeof window.tus.Upload !== "function") {
       throw new Error("O módulo de envio de arquivos grandes não foi carregado. Atualize a página.");
