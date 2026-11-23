@@ -137,8 +137,17 @@
         if (!active || !profile || !["master", "recepcao", "profissional"].includes(profile.role)) return;
         channel = client.channel("favmed-queue-staff", { config: { private: true } });
         channel
-          .on("broadcast", { event: "queue_changed" }, payload => {
-            if (active) callback(payload);
+          .on("broadcast", { event: "queue_changed" }, message => {
+            if (!active) return;
+            // Broadcasts are delivered to the sender too. The RPC response
+            // already advances queueVersion for this tab, so ignore events
+            // that do not represent a newer committed queue snapshot.
+            const payload = message && message.payload && typeof message.payload === "object"
+              ? message.payload
+              : message;
+            const incomingVersion = Number(payload && payload.version);
+            if (Number.isFinite(incomingVersion) && incomingVersion <= queueVersion) return;
+            callback(payload);
           })
           .subscribe();
       }).catch(() => {});
