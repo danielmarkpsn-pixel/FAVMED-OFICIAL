@@ -5,7 +5,9 @@
 create table if not exists app_private.favmed_public_queue_days (
   service_day date primary key,
   queue jsonb not null default '[]'::jsonb,
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint favmed_public_queue_days_queue_is_array
+    check (jsonb_typeof(queue) = 'array')
 );
 
 alter table app_private.favmed_public_queue_days enable row level security;
@@ -109,12 +111,35 @@ $function$;
 
 revoke all on function app_private.favmed_refresh_public_queue_projection() from public, anon, authenticated;
 
+-- Keep the projection empty if a privileged maintenance operation truncates
+-- the source table. Normal daily cleanup uses DELETE and is handled above.
+create or replace function app_private.favmed_clear_public_queue_projection()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'pg_catalog'
+as $function$
+begin
+  delete from app_private.favmed_public_queue_days;
+  return null;
+end;
+$function$;
+
+revoke all on function app_private.favmed_clear_public_queue_projection() from public, anon, authenticated;
+
 drop trigger if exists favmed_refresh_public_queue_projection
   on app_private.favmed_queue_days;
 
 create trigger favmed_refresh_public_queue_projection
 after insert or update or delete on app_private.favmed_queue_days
 for each row execute function app_private.favmed_refresh_public_queue_projection();
+
+drop trigger if exists favmed_clear_public_queue_projection
+  on app_private.favmed_queue_days;
+
+create trigger favmed_clear_public_queue_projection
+after truncate on app_private.favmed_queue_days
+for each statement execute function app_private.favmed_clear_public_queue_projection();
 
 -- Backfill the projection once for any queue day that already exists.
 insert into app_private.favmed_public_queue_days(service_day, queue, updated_at)
