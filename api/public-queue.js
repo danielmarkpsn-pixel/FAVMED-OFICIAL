@@ -2,9 +2,9 @@ import { Redis } from "@upstash/redis";
 
 const SUPABASE_URL = "https://qzjkoyqmjueosevzhxqa.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_jtcdZj5GJlxsbjUzKlLoFQ_u2IqjtuS";
-// The public screen polls every 10 seconds; keep a slightly longer shared cache
-// so multiple displays reuse the same snapshot instead of each querying Supabase.
-const CACHE_TTL_SECONDS = 12;
+// Keep public-display staleness bounded to 5 seconds. Concurrent cache misses
+// are coalesced below so simultaneous displays can still share one Supabase read.
+const CACHE_TTL_SECONDS = 5;
 
 function send(res, status, body, cacheStatus) {
   res.statusCode = status;
