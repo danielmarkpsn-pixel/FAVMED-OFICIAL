@@ -19,7 +19,7 @@ as $function$
   select coalesce(jsonb_agg(
     jsonb_build_object(
       'id', p.value->'id',
-      'name', p.value->'name',
+      'name', coalesce(nullif(btrim(p.value->>'name'), ''), 'Paciente'),
       'room', p.value->'room',
       'rooms', p.value->'rooms',
       'services', p.value->'services',
@@ -198,5 +198,5 @@ begin
 end;
 $function$;
 
-revoke all on function public.favmed_get_public_queue(text) from public, authenticated;
-grant execute on function public.favmed_get_public_queue(text) to anon;
+revoke all on function public.favmed_get_public_queue(text) from public;
+grant execute on function public.favmed_get_public_queue(text) to anon, authenticated;
