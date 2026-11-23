@@ -45,13 +45,6 @@
     }
     return result.data;
   }
-  function isMissingRpc(error) {
-    return !!error && (
-      error.code === "PGRST202" ||
-      error.code === "42883" ||
-      /could not find the function|function .* does not exist|schema cache.*function/i.test(error.message || "")
-    );
-  }
   function cloneQueueSnapshot(queue) {
     return (Array.isArray(queue) ? queue : []).map(patient => {
       const copy = JSON.parse(JSON.stringify(patient));
