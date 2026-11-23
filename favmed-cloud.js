@@ -46,6 +46,13 @@
     }
     return result.data;
   }
+  function isMissingRpc(error) {
+    return !!error && (
+      error.code === "PGRST202" ||
+      error.code === "42883" ||
+      /could not find the function|function .* does not exist|schema cache.*function/i.test(error.message || "")
+    );
+  }
   function cloneQueueSnapshot(queue) {
     return (Array.isArray(queue) ? queue : []).map(patient => {
       const copy = JSON.parse(JSON.stringify(patient));
@@ -226,20 +233,36 @@
         const committed = new Map(before);
         let appliedChanges = 0;
         try {
-          // The deployed schema exposes the single-patient RPC. Calling a
-          // non-existent batch RPC first adds a guaranteed PostgREST failure
-          // to every write. Use the installed atomic RPC directly.
-          for (const change of changes) {
-            const data = await rpc("favmed_update_queue_patient", {
-              p_patient_id: change.id,
-              p_patient: change.newPatient,
-              p_expected_patient: change.oldPatient
-            });
-            queueVersion = Math.max(queueVersion, Number(data && data.version || queueVersion + 1));
-            if (change.newPatient) committed.set(change.id, change.newPatient);
-            else committed.delete(change.id);
-            appliedChanges++;
-            lastQueueSnapshot = Array.from(committed.values());
+          if (changes.length) {
+            try {
+              // One transaction, one queue version increment and one Realtime event
+              // for the complete user action, regardless of the number of patients.
+              const data = await rpc("favmed_update_queue_patients", {
+                p_changes: changes.map(change => ({
+                  id: change.id,
+                  expected: change.oldPatient,
+                  patient: change.newPatient
+                }))
+              });
+              queueVersion = Math.max(queueVersion, Number(data && data.version || queueVersion + 1));
+              appliedChanges = changes.length;
+            } catch (error) {
+              // Keep compatibility with projects where the batch migration has not
+              // yet been installed. Only a missing-function response may fall back.
+              if (!isMissingRpc(error)) throw error;
+              for (const change of changes) {
+                const data = await rpc("favmed_update_queue_patient", {
+                  p_patient_id: change.id,
+                  p_patient: change.newPatient,
+                  p_expected_patient: change.oldPatient
+                });
+                queueVersion = Number(data && data.version || queueVersion + 1);
+                if (change.newPatient) committed.set(change.id, change.newPatient);
+                else committed.delete(change.id);
+                appliedChanges++;
+                lastQueueSnapshot = Array.from(committed.values());
+              }
+            }
           }
         } catch (error) {
           // Never keep a stale snapshot after a concurrency conflict.
