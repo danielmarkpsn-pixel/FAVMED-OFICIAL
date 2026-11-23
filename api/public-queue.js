@@ -4,7 +4,7 @@ const SUPABASE_URL = "https://qzjkoyqmjueosevzhxqa.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_jtcdZj5GJlxsbjUzKlLoFQ_u2IqjtuS";
 // The public screen polls every 10 seconds; keep a slightly longer shared cache
 // so multiple displays reuse the same snapshot instead of each querying Supabase.
-const CACHE_TTL_SECONDS = 9;
+const CACHE_TTL_SECONDS = 12;
 
 function send(res, status, body, cacheStatus) {
   res.statusCode = status;
