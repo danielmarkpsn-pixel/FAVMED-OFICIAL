@@ -12,8 +12,15 @@
   // which applies a short-lived Redis cache and falls back to Supabase.
   let queueVersion = 0;
   let lastQueueSnapshot = null;
+  // Version represented by lastQueueSnapshot, distinct from the highest event/write seen.
+  let lastQueueSnapshotVersion = 0;
+  const localQueueWriteVersions = new Set();
   let queueReadSequence = 0;
   let queueWritesInProgress = 0;
+  let pendingQueueChangeCallback = null;
+  const deferredQueueVersions = new Set();
+  let deferredQueueChange = false;
+  let deferredQueueUnknownVersion = false;
   let currentProfile = null;
   let resolveAuth;
   let writeChain = Promise.resolve();
@@ -50,6 +57,15 @@
       /could not find the function|function .* does not exist|schema cache.*function/i.test(error.message || "")
     );
   }
+  function rememberLocalQueueVersion(version) {
+    const value = Number(version);
+    if (!Number.isFinite(value) || value <= 0) return;
+    localQueueWriteVersions.add(value);
+    // Bound memory if a Realtime event is delayed or dropped.
+    while (localQueueWriteVersions.size > 64) {
+      localQueueWriteVersions.delete(localQueueWriteVersions.values().next().value);
+    }
+  }
   function cloneQueueSnapshot(queue) {
     return (Array.isArray(queue) ? queue : []).map(patient => {
       const copy = JSON.parse(JSON.stringify(patient));
@@ -69,17 +85,26 @@
     signedUrlCache.set(key, { url, expiresAt: Date.now() + 3300000 });
     return url;
   }
-  async function hydratePatientDocuments(queue) {
-    await Promise.all(queue.map(async patient => {
-      if (patient && patient.document && patient.document.path) {
-        try {
-          patient.document.url = await createSignedUrl("favmed-documents", patient.document.path);
-        } catch (_) {
-          patient.document.url = "";
-        }
+  async function createSignedUrls(bucket, paths) {
+    const uniquePaths = Array.from(new Set((paths || []).filter(path => typeof path === "string" && path)));
+    const urls = new Map();
+    const missing = [];
+    for (const path of uniquePaths) {
+      const cached = signedUrlCache.get(bucket + ":" + path);
+      if (cached && cached.expiresAt > Date.now()) urls.set(path, cached.url);
+      else missing.push(path);
+    }
+    if (missing.length) {
+      const { data, error } = await client.storage.from(bucket).createSignedUrls(missing, 3600);
+      if (error) throw error;
+      for (const item of data || []) {
+        if (!item || !item.path || !item.signedUrl) continue;
+        const url = item.signedUrl;
+        signedUrlCache.set(bucket + ":" + item.path, { url, expiresAt: Date.now() + 3300000 });
+        urls.set(item.path, url);
       }
-    }));
-    return queue;
+    }
+    return urls;
   }
 
   async function uploadResumable(bucket, path, file, onProgress) {
@@ -133,17 +158,38 @@
       if (typeof callback !== "function") return null;
       let active = true;
       let channel = null;
+      pendingQueueChangeCallback = callback;
       authReady.then(profile => {
         if (!active || !profile || !["master", "recepcao", "profissional"].includes(profile.role)) return;
         channel = client.channel("favmed-queue-staff", { config: { private: true } });
         channel
           .on("broadcast", { event: "queue_changed" }, payload => {
-            if (active) callback(payload);
+            if (!active) return;
+            const rawVersion = payload && (payload.version ?? (payload.payload && payload.payload.version));
+            const version = Number(rawVersion);
+            if (Number.isFinite(version) && version > 0) {
+              // Ignore only a version known to have been committed by this page,
+              // or one already represented by the last authoritative read.
+              if (localQueueWriteVersions.has(version)) {
+                localQueueWriteVersions.delete(version);
+                return;
+              }
+              if (version <= lastQueueSnapshotVersion) return;
+            }
+            if (queueWritesInProgress > 0) {
+              deferredQueueChange = true;
+              if (Number.isFinite(version) && version > 0) deferredQueueVersions.add(version);
+              else deferredQueueUnknownVersion = true;
+              return;
+            }
+            if (Number.isFinite(version) && version > 0) queueVersion = Math.max(queueVersion, version);
+            callback(payload);
           })
           .subscribe();
       }).catch(() => {});
       return () => {
         active = false;
+        if (pendingQueueChangeCallback === callback) pendingQueueChangeCallback = null;
         if (channel) void client.removeChannel(channel);
       };
     },
@@ -168,14 +214,34 @@
         }
         data = await response.json();
       } else {
+        let observedVersion = null;
+        try {
+          observedVersion = Number(await rpc("favmed_get_queue_version"));
+        } catch (error) {
+          // Older deployments remain compatible until the version RPC migration is applied.
+          if (!isMissingRpc(error)) throw error;
+        }
+        if (
+          Number.isFinite(observedVersion) &&
+          Array.isArray(lastQueueSnapshot) &&
+          observedVersion === lastQueueSnapshotVersion &&
+          queueWritesInProgress === 0
+        ) {
+          queueVersion = Math.max(queueVersion, observedVersion);
+          return cloneQueueSnapshot(lastQueueSnapshot);
+        }
         data = await rpc("favmed_get_queue");
       }
-      queueVersion = Number(data && data.version || 0);
+      queueVersion = Math.max(queueVersion, Number(data && data.version || 0));
       const queue = Array.isArray(data && data.queue) ? data.queue : [];
       if (!publicMode && readSequence === queueReadSequence && queueWritesInProgress === 0) {
         lastQueueSnapshot = cloneQueueSnapshot(queue);
+        lastQueueSnapshotVersion = Number(data && data.version || 0);
+        for (const version of localQueueWriteVersions) {
+          if (version <= lastQueueSnapshotVersion) localQueueWriteVersions.delete(version);
+        }
       }
-      return publicMode ? queue : await hydratePatientDocuments(queue);
+      return queue;
     },
     async writeQueue(queue) {
       await authReady;
@@ -229,7 +295,12 @@
                   patient: change.newPatient
                 }))
               });
-              queueVersion = Number(data && data.version || queueVersion + 1);
+              const previousVersion = queueVersion;
+              const committedVersion = Number(data && data.version || previousVersion + 1);
+              queueVersion = Math.max(queueVersion, committedVersion);
+              if (data && data.changed !== false && committedVersion > previousVersion) {
+                rememberLocalQueueVersion(committedVersion);
+              }
               appliedChanges = changes.length;
             } catch (error) {
               // Keep compatibility with projects where the batch migration has not
@@ -241,7 +312,10 @@
                   p_patient: change.newPatient,
                   p_expected_patient: change.oldPatient
                 });
-                queueVersion = Number(data && data.version || queueVersion + 1);
+                const previousVersion = queueVersion;
+                const committedVersion = Number(data && data.version || previousVersion + 1);
+                queueVersion = Math.max(queueVersion, committedVersion);
+                if (committedVersion > previousVersion) rememberLocalQueueVersion(committedVersion);
                 if (change.newPatient) committed.set(change.id, change.newPatient);
                 else committed.delete(change.id);
                 appliedChanges++;
@@ -272,7 +346,38 @@
         return await operation;
       } finally {
         queueWritesInProgress = Math.max(0, queueWritesInProgress - 1);
+        if (queueWritesInProgress === 0 && deferredQueueChange) {
+          let shouldRefresh = deferredQueueUnknownVersion;
+          let newestDeferredVersion = 0;
+          for (const version of deferredQueueVersions) {
+            if (localQueueWriteVersions.has(version)) {
+              localQueueWriteVersions.delete(version);
+            } else if (version > lastQueueSnapshotVersion) {
+              shouldRefresh = true;
+              newestDeferredVersion = Math.max(newestDeferredVersion, version);
+            }
+          }
+          deferredQueueVersions.clear();
+          deferredQueueUnknownVersion = false;
+          deferredQueueChange = false;
+          if (newestDeferredVersion > 0) queueVersion = Math.max(queueVersion, newestDeferredVersion);
+          if (shouldRefresh && typeof pendingQueueChangeCallback === "function") {
+            // A remote commit may have been merged before this write completed.
+            // Refresh even when its version is lower than our own commit version.
+            pendingQueueChangeCallback(newestDeferredVersion > 0 ? { version: newestDeferredVersion } : {});
+          }
+        }
       }
+    },
+    async getPatientDocumentUrl(path) {
+      await authReady;
+      if (!currentProfile || !["master", "recepcao", "profissional"].includes(currentProfile.role)) {
+        throw new Error("Perfil sem permissão para acessar documentos de pacientes.");
+      }
+      if (typeof path !== "string" || !path.startsWith("patients/")) {
+        throw new Error("Caminho do documento inválido.");
+      }
+      return await createSignedUrl("favmed-documents", path);
     },
     async uploadPatientDocument(patientId, file) {
       await authReady;
@@ -303,15 +408,18 @@
       });
       if (error) throw error;
       const files = (data || []).filter(item => item && item.id && item.name);
-      return await Promise.all(files.map(async item => {
+      const paths = files.map(item => "media/" + item.name);
+      const signedUrls = await createSignedUrls("favmed-media", paths);
+      return files.map(item => {
         const path = "media/" + item.name;
-        const signedUrl = await createSignedUrl("favmed-media", path);
+        const signedUrl = signedUrls.get(path);
+        if (!signedUrl) throw new Error("Não foi possível gerar o link de um arquivo da apresentação.");
         const displayName = item.name.replace(/^\d+_/, "");
         const type = item.metadata && (item.metadata.mimetype || item.metadata.contentType) ||
           (/\.(mp4|webm|ogg|mov|m4v)$/i.test(displayName) ? "video/" + displayName.split(".").pop().toLowerCase() :
            /\.(png|jpg|jpeg|gif|webp|avif)$/i.test(displayName) ? "image/" + displayName.split(".").pop().toLowerCase() : "application/octet-stream");
         return { name: displayName, type, url: signedUrl };
-      }));
+      });
     },
     async uploadSlideshow(file, onProgress) {
       await authReady;
