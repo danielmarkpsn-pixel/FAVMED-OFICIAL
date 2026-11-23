@@ -14,6 +14,8 @@
   let lastQueueSnapshot = null;
   let queueReadSequence = 0;
   let queueWritesInProgress = 0;
+  let pendingQueueChangeCallback = null;
+  let deferredQueueVersion = 0;
   let currentProfile = null;
   let resolveAuth;
   let writeChain = Promise.resolve();
@@ -133,17 +135,30 @@
       if (typeof callback !== "function") return null;
       let active = true;
       let channel = null;
+      pendingQueueChangeCallback = callback;
       authReady.then(profile => {
         if (!active || !profile || !["master", "recepcao", "profissional"].includes(profile.role)) return;
         channel = client.channel("favmed-queue-staff", { config: { private: true } });
         channel
           .on("broadcast", { event: "queue_changed" }, payload => {
-            if (active) callback(payload);
+            if (!active) return;
+            const version = Number(payload && (payload.version ?? (payload.payload && payload.payload.version)) || 0);
+            // Ignore duplicate/old notifications. The writer's own notification
+            // is normally delivered before its RPC response, so defer it while
+            // a local write is in flight and compare versions after the commit.
+            if (version && version <= queueVersion) return;
+            if (queueWritesInProgress > 0) {
+              deferredQueueVersion = Math.max(deferredQueueVersion, version);
+              return;
+            }
+            if (version) queueVersion = version;
+            callback(payload);
           })
           .subscribe();
       }).catch(() => {});
       return () => {
         active = false;
+        if (pendingQueueChangeCallback === callback) pendingQueueChangeCallback = null;
         if (channel) void client.removeChannel(channel);
       };
     },
@@ -272,6 +287,16 @@
         return await operation;
       } finally {
         queueWritesInProgress = Math.max(0, queueWritesInProgress - 1);
+        if (queueWritesInProgress === 0 && deferredQueueVersion > queueVersion) {
+          const version = deferredQueueVersion;
+          deferredQueueVersion = 0;
+          queueVersion = version;
+          if (typeof pendingQueueChangeCallback === "function") {
+            pendingQueueChangeCallback({ version });
+          }
+        } else if (queueWritesInProgress === 0) {
+          deferredQueueVersion = 0;
+        }
       }
     },
     async uploadPatientDocument(patientId, file) {
