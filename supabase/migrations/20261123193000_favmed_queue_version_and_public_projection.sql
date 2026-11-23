@@ -8,6 +8,14 @@ create table if not exists app_private.favmed_public_queue_days (
   updated_at timestamptz not null default now()
 );
 
+alter table app_private.favmed_public_queue_days enable row level security;
+
+create policy favmed_public_queue_days_deny_direct_access
+  on app_private.favmed_public_queue_days
+  for all to public
+  using (false)
+  with check (false);
+
 revoke all on table app_private.favmed_public_queue_days from public, anon, authenticated;
 
 create or replace function app_private.favmed_build_public_queue(p_day date, p_queue jsonb)
@@ -30,7 +38,13 @@ as $function$
           'updatedAt', st.value->'updatedAt',
           'callLabel', st.value->'callLabel'
         )), '{}'::jsonb)
-        from jsonb_each(coalesce(p.value->'serviceStates', '{}'::jsonb)) st
+        from jsonb_each(
+          case
+            when jsonb_typeof(p.value->'serviceStates') = 'object'
+              then p.value->'serviceStates'
+            else '{}'::jsonb
+          end
+        ) st
       ),
       'status', p.value->'status',
       'priority', p.value->'priority',
@@ -46,9 +60,9 @@ as $function$
         )
         else null
       end
-    )
+    ) order by p.ordinality
   ), '[]'::jsonb)
-  from jsonb_array_elements(coalesce(p_queue, '[]'::jsonb)) p(value)
+  from jsonb_array_elements(coalesce(p_queue, '[]'::jsonb)) with ordinality as p(value, ordinality)
   where p.value->>'day' = p_day::text;
 $function$;
 
@@ -62,28 +76,32 @@ set search_path to 'pg_catalog'
 as $function$
 declare
   v_day date;
-  v_queue jsonb;
   v_projection jsonb;
 begin
   if tg_op = 'DELETE' then
-    v_day := old.service_day;
-    v_queue := '[]'::jsonb;
-  else
-    v_day := new.service_day;
-    v_queue := coalesce(new.queue, '[]'::jsonb);
+    delete from app_private.favmed_public_queue_days
+    where service_day = old.service_day;
+    return null;
   end if;
 
-  v_projection := app_private.favmed_build_public_queue(v_day, v_queue);
+  v_day := new.service_day;
 
-  if tg_op = 'DELETE' then
-    delete from app_private.favmed_public_queue_days where service_day = v_day;
-  else
-    insert into app_private.favmed_public_queue_days(service_day, queue, updated_at)
-    values (v_day, v_projection, now())
-    on conflict (service_day) do update
-      set queue = excluded.queue,
-          updated_at = excluded.updated_at;
+  v_projection := app_private.favmed_build_public_queue(
+    v_day,
+    coalesce(new.queue, '[]'::jsonb)
+  );
+
+  if tg_op = 'UPDATE'
+     and old.service_day is distinct from new.service_day then
+    delete from app_private.favmed_public_queue_days
+    where service_day = old.service_day;
   end if;
+
+  insert into app_private.favmed_public_queue_days(service_day, queue, updated_at)
+  values (v_day, v_projection, now())
+  on conflict (service_day) do update
+    set queue = excluded.queue,
+        updated_at = excluded.updated_at;
 
   return null;
 end;
