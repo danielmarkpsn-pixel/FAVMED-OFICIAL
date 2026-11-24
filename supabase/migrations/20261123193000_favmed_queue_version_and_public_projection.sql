@@ -12,6 +12,9 @@ create table if not exists app_private.favmed_public_queue_days (
 
 alter table app_private.favmed_public_queue_days enable row level security;
 
+drop policy if exists favmed_public_queue_days_deny_direct_access
+  on app_private.favmed_public_queue_days;
+
 create policy favmed_public_queue_days_deny_direct_access
   on app_private.favmed_public_queue_days
   for all to public
@@ -241,5 +244,6 @@ begin
 end;
 $function$;
 
-revoke all on function public.favmed_get_public_queue(text) from public;
-grant execute on function public.favmed_get_public_queue(text) to anon, authenticated;
+-- Keep the dedicated anonymous display client as the only caller.
+revoke all on function public.favmed_get_public_queue(text) from public, authenticated;
+grant execute on function public.favmed_get_public_queue(text) to anon;
