@@ -16,6 +16,7 @@
   let lastQueueSnapshotVersion = 0;
   const localQueueWriteVersions = new Set();
   let queueReadSequence = 0;
+  let queueSnapshotNeedsRefresh = false;
   let queueWritesInProgress = 0;
   let pendingQueueChangeCallback = null;
   const deferredQueueVersions = new Set();
@@ -297,7 +298,8 @@
           Number.isFinite(observedVersion) &&
           Array.isArray(lastQueueSnapshot) &&
           observedVersion === lastQueueSnapshotVersion &&
-          queueWritesInProgress === 0
+          queueWritesInProgress === 0 &&
+          !queueSnapshotNeedsRefresh
         ) {
           queueVersion = Math.max(queueVersion, observedVersion);
           return cloneQueueSnapshot(lastQueueSnapshot);
@@ -309,6 +311,7 @@
       if (!publicMode && readSequence === queueReadSequence && queueWritesInProgress === 0) {
         lastQueueSnapshot = cloneQueueSnapshot(queue);
         lastQueueSnapshotVersion = Number(data && data.version || 0);
+        queueSnapshotNeedsRefresh = false;
         for (const version of localQueueWriteVersions) {
           if (version <= lastQueueSnapshotVersion) localQueueWriteVersions.delete(version);
         }
@@ -405,9 +408,11 @@
           // same-field race remains a server-side QUEUE_CONFLICT.
           lastQueueSnapshot = cloneQueueSnapshot(queuedWriteWorkingSnapshot);
           lastQueueSnapshotVersion = queueVersion;
+          queueSnapshotNeedsRefresh = true;
           return true;
         } catch (error) {
           queuedWritesFailed = true;
+          queueSnapshotNeedsRefresh = true;
           lastQueueSnapshot = null;
           queueReadSequence++;
           throw error;
