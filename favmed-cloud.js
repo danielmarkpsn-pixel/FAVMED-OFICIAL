@@ -400,9 +400,11 @@
             }
           }
           queuedWriteWorkingSnapshot = rebasedSnapshot;
-          // The SQL merge may preserve remote fields not present in this local shadow.
-          // Never advertise the shadow as an authoritative read to the next UI action.
-          lastQueueSnapshot = null;
+          // Keep a usable optimistic base during the short authoritative refresh.
+          // SQL still validates expected fields and merges disjoint remote edits; a
+          // same-field race remains a server-side QUEUE_CONFLICT.
+          lastQueueSnapshot = cloneQueueSnapshot(queuedWriteWorkingSnapshot);
+          lastQueueSnapshotVersion = queueVersion;
           return true;
         } catch (error) {
           queuedWritesFailed = true;
