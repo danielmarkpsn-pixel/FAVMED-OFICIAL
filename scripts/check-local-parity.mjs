@@ -122,12 +122,18 @@ if (!publicDisplayGrantMigration.includes("from authenticated") || !publicDispla
 }
 for (const required of [
   "if auth.uid() is not null then",
-  "grant execute on function public.favmed_get_public_queue(text) to anon, authenticated",
+  "grant execute on function public.favmed_get_public_queue(text) to anon",
   "p_day <> v_today::text",
   "'name', p.value->'name'",
   "'room', p.value->'room'"
 ]) {
   if (!publicDisplayMigration.includes(required)) throw new Error("Acesso público limitado da sala de espera ausente: " + required);
+}
+if (publicDisplayMigration.includes("grant execute on function public.favmed_get_public_queue(text) to anon, authenticated")) {
+  throw new Error("A RPC pública da sala deve permanecer restrita ao cliente anônimo.");
+}
+if (!publicDisplayMigration.includes("drop policy if exists favmed_public_queue_days_deny_direct_access")) {
+  throw new Error("A política da projeção pública deve poder ser recriada sem falhar.");
 }
 for (const forbidden of ["'cpf'", "'birthDate'", "'insurance'", "'document'"]) {
   if (publicDisplayMigration.includes(forbidden)) throw new Error("A fila pública não pode expor dados pessoais: " + forbidden);
