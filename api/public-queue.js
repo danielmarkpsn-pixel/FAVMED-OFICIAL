@@ -9,7 +9,10 @@ const CACHE_TTL_SECONDS = 5;
 function send(res, status, body, cacheStatus) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store, max-age=0");
+  // This endpoint exposes only the intentionally public waiting-room projection.
+  // A five-second shared edge cache reduces duplicate invocations without
+  // introducing browser-private caching or long-lived patient information.
+  res.setHeader("Cache-Control", status === 200 ? "public, s-maxage=5, max-age=0" : "no-store, max-age=0");
   res.setHeader("X-FAVMED-Redis-Cache", cacheStatus || "BYPASS");
   res.end(JSON.stringify(body));
 }
