@@ -369,23 +369,33 @@
             try {
               // One transaction, one queue version increment and one Realtime event
               // for the complete user action, regardless of the number of patients.
-              await rpc("favmed_update_queue_patients", {
+              const data = await rpc("favmed_update_queue_patients", {
                 p_changes: changes.map(change => ({
                   id: change.id,
                   expected: change.oldPatient,
                   patient: change.newPatient
                 }))
               });
+              const previousVersion = queueVersion;
+              const committedVersion = Number(data && data.version || previousVersion + 1);
+              queueVersion = Math.max(queueVersion, committedVersion);
+              if (data && data.changed !== false && committedVersion > previousVersion) {
+                rememberLocalQueueVersion(committedVersion);
+              }
             } catch (error) {
               // Keep compatibility with projects where the batch migration has not
               // yet been installed. Only a missing-function response may fall back.
               if (!isMissingRpc(error)) throw error;
               for (const change of changes) {
-                await rpc("favmed_update_queue_patient", {
+                const data = await rpc("favmed_update_queue_patient", {
                   p_patient_id: change.id,
                   p_patient: change.newPatient,
                   p_expected_patient: change.oldPatient
                 });
+                const previousVersion = queueVersion;
+                const committedVersion = Number(data && data.version || previousVersion + 1);
+                queueVersion = Math.max(queueVersion, committedVersion);
+                if (committedVersion > previousVersion) rememberLocalQueueVersion(committedVersion);
               }
             }
           }
