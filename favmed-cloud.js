@@ -153,9 +153,18 @@
   // Rebase queued UI snapshots onto the result of earlier writes from this page.
   // Only fields changed by the user action are applied; untouched fields stay intact.
   function applyQueueIntent(baseQueue, targetQueue, currentQueue) {
-    const base = new Map((Array.isArray(baseQueue) ? baseQueue : []).map(patient => [String(patient && patient.id || ""), patient]));
-    const target = new Map((Array.isArray(targetQueue) ? targetQueue : []).map(patient => [String(patient && patient.id || ""), patient]));
-    const next = new Map(cloneQueueSnapshot(currentQueue).map(patient => [String(patient && patient.id || ""), patient]));
+    function indexQueue(queue, label) {
+      const indexed = new Map();
+      for (const patient of Array.isArray(queue) ? queue : []) {
+        const id = String(patient && patient.id || "");
+        if (!id || indexed.has(id)) throw new Error(label + " contém identificadores inválidos ou duplicados.");
+        indexed.set(id, patient);
+      }
+      return indexed;
+    }
+    const base = indexQueue(baseQueue, "A fila-base");
+    const target = indexQueue(targetQueue, "A fila enviada");
+    const next = indexQueue(cloneQueueSnapshot(currentQueue), "A fila pendente");
     for (const id of new Set([...base.keys(), ...target.keys()])) {
       if (!id) throw new Error("A fila contém um paciente sem identificador.");
       const before = base.get(id) || null;
