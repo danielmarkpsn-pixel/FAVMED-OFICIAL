@@ -26,6 +26,7 @@
   let writeChain = Promise.resolve();
   let queuedWriteOriginSnapshot = null;
   let queuedWriteWorkingSnapshot = null;
+  let queuedWriteEnqueuedSnapshot = null;
   let queuedWritesFailed = false;
   const signedUrlCache = new Map();
   const authReady = new Promise(resolve => { resolveAuth = resolve; });
@@ -314,11 +315,13 @@
         }
         queuedWriteOriginSnapshot = cloneQueueSnapshot(lastQueueSnapshot);
         queuedWriteWorkingSnapshot = cloneQueueSnapshot(lastQueueSnapshot);
+        queuedWriteEnqueuedSnapshot = cloneQueueSnapshot(lastQueueSnapshot);
         queuedWritesFailed = false;
       }
-      // Keep the original base for every action started during this write burst.
-      // Each serialized operation applies only its intent to the previous local result.
-      const baseSnapshot = cloneQueueSnapshot(queuedWriteOriginSnapshot);
+      // Diff each action against the previous UI snapshot enqueued in this burst.
+      // This avoids replaying earlier edits (especially a newly added patient) as new intent.
+      const actionBaseSnapshot = cloneQueueSnapshot(queuedWriteEnqueuedSnapshot);
+      queuedWriteEnqueuedSnapshot = cloneQueueSnapshot(snapshot);
       queueReadSequence++;
       queueWritesInProgress++;
       const operation = writeChain.then(async () => {
@@ -329,7 +332,7 @@
           throw new Error("Atualize a fila antes de salvar novamente.");
         }
         const expectedSnapshot = cloneQueueSnapshot(queuedWriteWorkingSnapshot);
-        const rebasedSnapshot = applyQueueIntent(baseSnapshot, snapshot, expectedSnapshot);
+        const rebasedSnapshot = applyQueueIntent(actionBaseSnapshot, snapshot, expectedSnapshot);
         const before = new Map();
         const after = new Map();
         for (const patient of expectedSnapshot) {
@@ -397,8 +400,11 @@
         if (queueWritesInProgress === 0) {
           queuedWriteOriginSnapshot = null;
           queuedWriteWorkingSnapshot = null;
+          queuedWriteEnqueuedSnapshot = null;
           if (queuedWritesFailed) lastQueueSnapshot = null;
           queuedWritesFailed = false;
+          // Re-establish an authoritative base before the next user action.
+          try { await window.FAVMED_CLOUD.readQueue(); } catch (_) { lastQueueSnapshot = null; }
           if (deferredQueueChange) {
             let shouldRefresh = deferredQueueUnknownVersion;
             let newestDeferredVersion = 0;
