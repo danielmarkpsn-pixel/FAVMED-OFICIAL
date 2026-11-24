@@ -24,6 +24,9 @@
   let currentProfile = null;
   let resolveAuth;
   let writeChain = Promise.resolve();
+  let queuedWriteOriginSnapshot = null;
+  let queuedWriteWorkingSnapshot = null;
+  let queuedWritesFailed = false;
   const signedUrlCache = new Map();
   const authReady = new Promise(resolve => { resolveAuth = resolve; });
 
@@ -146,6 +149,65 @@
     });
   }
 
+  // Rebase queued UI snapshots onto the result of earlier writes from this page.
+  // Only fields changed by the user action are applied; untouched fields stay intact.
+  function applyQueueIntent(baseQueue, targetQueue, currentQueue) {
+    const base = new Map((Array.isArray(baseQueue) ? baseQueue : []).map(patient => [String(patient && patient.id || ""), patient]));
+    const target = new Map((Array.isArray(targetQueue) ? targetQueue : []).map(patient => [String(patient && patient.id || ""), patient]));
+    const next = new Map(cloneQueueSnapshot(currentQueue).map(patient => [String(patient && patient.id || ""), patient]));
+    for (const id of new Set([...base.keys(), ...target.keys()])) {
+      if (!id) throw new Error("A fila contém um paciente sem identificador.");
+      const before = base.get(id) || null;
+      const desired = target.get(id) || null;
+      const current = next.get(id) || null;
+      if (!before && desired) {
+        // A second queued action may edit a patient that the first queued action added.
+        if (!current || JSON.stringify(current) !== JSON.stringify(desired)) next.set(id, cloneQueueSnapshot([desired])[0]);
+        continue;
+      }
+      if (before && !desired) {
+        if (current) next.delete(id);
+        continue;
+      }
+      if (!before || !desired || !current) {
+        if (before && desired && !current) {
+          throw new Error("Um paciente foi removido durante as alterações pendentes. Atualize a fila.");
+        }
+        continue;
+      }
+      const merged = JSON.parse(JSON.stringify(current));
+      const keys = new Set([...Object.keys(before), ...Object.keys(desired)]);
+      for (const key of keys) {
+        const beforeHas = Object.prototype.hasOwnProperty.call(before, key);
+        const desiredHas = Object.prototype.hasOwnProperty.call(desired, key);
+        if (beforeHas === desiredHas && (!beforeHas || JSON.stringify(before[key]) === JSON.stringify(desired[key]))) continue;
+        if (key === "serviceStates" &&
+            (!beforeHas || (before[key] && typeof before[key] === "object" && !Array.isArray(before[key]))) &&
+            (!desiredHas || (desired[key] && typeof desired[key] === "object" && !Array.isArray(desired[key]))) &&
+            (!Object.prototype.hasOwnProperty.call(current, key) || (current[key] && typeof current[key] === "object" && !Array.isArray(current[key])))) {
+          const oldStates = beforeHas ? before[key] : {};
+          const newStates = desiredHas ? desired[key] : {};
+          const states = Object.assign({}, current[key] || {});
+          for (const service of new Set([...Object.keys(oldStates), ...Object.keys(newStates)])) {
+            const oldHas = Object.prototype.hasOwnProperty.call(oldStates, service);
+            const newHas = Object.prototype.hasOwnProperty.call(newStates, service);
+            if (oldHas === newHas && (!oldHas || JSON.stringify(oldStates[service]) === JSON.stringify(newStates[service]))) continue;
+            if (newHas) states[service] = JSON.parse(JSON.stringify(newStates[service]));
+            else delete states[service];
+          }
+          if (Object.keys(states).length || desiredHas || Object.prototype.hasOwnProperty.call(current, key)) merged[key] = states;
+          else delete merged[key];
+        } else if (desiredHas) {
+          merged[key] = JSON.parse(JSON.stringify(desired[key]));
+        } else {
+          delete merged[key];
+        }
+      }
+      next.set(id, merged);
+    }
+    return Array.from(next.values());
+  }
+
   window.FAVMED_AUTH_READY = authReady;
   window.FAVMED_CLOUD = {
     client,
@@ -246,19 +308,28 @@
     async writeQueue(queue) {
       await authReady;
       const snapshot = cloneQueueSnapshot(queue);
-      // Capture the exact base state when the user action is queued. Reading
-      // lastQueueSnapshot later inside writeChain can make a stale UI snapshot
-      // look like a fresh edit and silently revert a preceding action.
-      const baseSnapshot = lastQueueSnapshot;
-      const expectedSnapshot = Array.isArray(baseSnapshot)
-        ? cloneQueueSnapshot(baseSnapshot)
-        : null;
+      if (!Array.isArray(queuedWriteOriginSnapshot)) {
+        if (!Array.isArray(lastQueueSnapshot)) {
+          throw new Error("Atualize a fila antes de salvar novamente.");
+        }
+        queuedWriteOriginSnapshot = cloneQueueSnapshot(lastQueueSnapshot);
+        queuedWriteWorkingSnapshot = cloneQueueSnapshot(lastQueueSnapshot);
+        queuedWritesFailed = false;
+      }
+      // Keep the original base for every action started during this write burst.
+      // Each serialized operation applies only its intent to the previous local result.
+      const baseSnapshot = cloneQueueSnapshot(queuedWriteOriginSnapshot);
       queueReadSequence++;
       queueWritesInProgress++;
       const operation = writeChain.then(async () => {
-        if (!Array.isArray(expectedSnapshot)) {
+        if (queuedWritesFailed) {
+          throw new Error("Uma alteração anterior não foi confirmada. Atualize a fila antes de salvar novamente.");
+        }
+        if (!Array.isArray(queuedWriteWorkingSnapshot)) {
           throw new Error("Atualize a fila antes de salvar novamente.");
         }
+        const expectedSnapshot = cloneQueueSnapshot(queuedWriteWorkingSnapshot);
+        const rebasedSnapshot = applyQueueIntent(baseSnapshot, snapshot, expectedSnapshot);
         const before = new Map();
         const after = new Map();
         for (const patient of expectedSnapshot) {
@@ -266,7 +337,7 @@
           if (!id || before.has(id)) throw new Error("A fila anterior contém identificadores inválidos ou duplicados.");
           before.set(id, patient);
         }
-        for (const patient of snapshot) {
+        for (const patient of rebasedSnapshot) {
           const id = String(patient && patient.id || "");
           if (!id || after.has(id)) throw new Error("A fila contém identificadores inválidos ou duplicados.");
           after.set(id, patient);
@@ -281,90 +352,71 @@
             changes.push({ id, oldPatient, newPatient });
           }
         }
-        const committed = new Map(before);
-        let appliedChanges = 0;
         try {
           if (changes.length) {
             try {
               // One transaction, one queue version increment and one Realtime event
               // for the complete user action, regardless of the number of patients.
-              const data = await rpc("favmed_update_queue_patients", {
+              await rpc("favmed_update_queue_patients", {
                 p_changes: changes.map(change => ({
                   id: change.id,
                   expected: change.oldPatient,
                   patient: change.newPatient
                 }))
               });
-              const previousVersion = queueVersion;
-              const committedVersion = Number(data && data.version || previousVersion + 1);
-              queueVersion = Math.max(queueVersion, committedVersion);
-              if (data && data.changed !== false && committedVersion > previousVersion) {
-                rememberLocalQueueVersion(committedVersion);
-              }
-              appliedChanges = changes.length;
             } catch (error) {
               // Keep compatibility with projects where the batch migration has not
               // yet been installed. Only a missing-function response may fall back.
               if (!isMissingRpc(error)) throw error;
               for (const change of changes) {
-                const data = await rpc("favmed_update_queue_patient", {
+                await rpc("favmed_update_queue_patient", {
                   p_patient_id: change.id,
                   p_patient: change.newPatient,
                   p_expected_patient: change.oldPatient
                 });
-                const previousVersion = queueVersion;
-                const committedVersion = Number(data && data.version || previousVersion + 1);
-                queueVersion = Math.max(queueVersion, committedVersion);
-                if (committedVersion > previousVersion) rememberLocalQueueVersion(committedVersion);
-                if (change.newPatient) committed.set(change.id, change.newPatient);
-                else committed.delete(change.id);
-                appliedChanges++;
-                lastQueueSnapshot = Array.from(committed.values());
               }
             }
           }
+          queuedWriteWorkingSnapshot = rebasedSnapshot;
+          // The SQL merge may preserve remote fields not present in this local shadow.
+          // Never advertise the shadow as an authoritative read to the next UI action.
+          lastQueueSnapshot = null;
+          return true;
         } catch (error) {
-          // Never keep a stale snapshot after a concurrency conflict.
-          // This prevents repeated writes against the same outdated patient state.
-          if (error && error.code === "QUEUE_CONFLICT") {
-            lastQueueSnapshot = null;
-            queueReadSequence++;
-          }
-          // A multi-patient action may have committed some individual RPCs.
-          // Force a fresh read before any retry so stale UI data cannot undo them.
-          if (appliedChanges > 0) lastQueueSnapshot = null;
+          queuedWritesFailed = true;
+          lastQueueSnapshot = null;
+          queueReadSequence++;
           throw error;
         }
-        // If another queued write completed from the same base snapshot, its
-        // merged server state is not represented by this UI snapshot. Invalidate
-        // the local base so the next action must read the authoritative queue.
-        lastQueueSnapshot = lastQueueSnapshot === baseSnapshot ? snapshot : null;
-        return true;
       });
       writeChain = operation.catch(() => {});
       try {
         return await operation;
       } finally {
         queueWritesInProgress = Math.max(0, queueWritesInProgress - 1);
-        if (queueWritesInProgress === 0 && deferredQueueChange) {
-          let shouldRefresh = deferredQueueUnknownVersion;
-          let newestDeferredVersion = 0;
-          for (const version of deferredQueueVersions) {
-            if (localQueueWriteVersions.has(version)) {
-              localQueueWriteVersions.delete(version);
-            } else if (version > lastQueueSnapshotVersion) {
-              shouldRefresh = true;
-              newestDeferredVersion = Math.max(newestDeferredVersion, version);
+        if (queueWritesInProgress === 0) {
+          queuedWriteOriginSnapshot = null;
+          queuedWriteWorkingSnapshot = null;
+          if (queuedWritesFailed) lastQueueSnapshot = null;
+          queuedWritesFailed = false;
+          if (deferredQueueChange) {
+            let shouldRefresh = deferredQueueUnknownVersion;
+            let newestDeferredVersion = 0;
+            for (const version of deferredQueueVersions) {
+              if (localQueueWriteVersions.has(version)) {
+                localQueueWriteVersions.delete(version);
+              } else if (version > lastQueueSnapshotVersion) {
+                shouldRefresh = true;
+                newestDeferredVersion = Math.max(newestDeferredVersion, version);
+              }
             }
-          }
-          deferredQueueVersions.clear();
-          deferredQueueUnknownVersion = false;
-          deferredQueueChange = false;
-          if (newestDeferredVersion > 0) queueVersion = Math.max(queueVersion, newestDeferredVersion);
-          if (shouldRefresh && typeof pendingQueueChangeCallback === "function") {
-            // A remote commit may have been merged before this write completed.
-            // Refresh even when its version is lower than our own commit version.
-            pendingQueueChangeCallback(newestDeferredVersion > 0 ? { version: newestDeferredVersion } : {});
+            deferredQueueVersions.clear();
+            deferredQueueUnknownVersion = false;
+            deferredQueueChange = false;
+            if (newestDeferredVersion > 0) queueVersion = Math.max(queueVersion, newestDeferredVersion);
+            if (shouldRefresh && typeof pendingQueueChangeCallback === "function") {
+              pendingQueueChangeCallback(newestDeferredVersion > 0 ? { version: newestDeferredVersion } : {});
+            }
           }
         }
       }
