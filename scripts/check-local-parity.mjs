@@ -36,14 +36,18 @@ if (cloud.includes("data && data.path") || !cloud.includes("const storedPath = p
   throw new Error("O envio de documentos deve usar o caminho de Storage gerado antes do upload.");
 }
 if (!cloud.includes('conflict.code = "QUEUE_CONFLICT"') ||
-    !cloud.includes('if (error && error.code === "QUEUE_CONFLICT")')) {
-  throw new Error("Conflitos da fila devem invalidar o snapshot local para impedir novas gravações desatualizadas.");
+    !cloud.includes('queuedWritesFailed = true;') ||
+    !cloud.includes('lastQueueSnapshot = null;')) {
+  throw new Error("Conflitos da fila devem invalidar o snapshot e bloquear a cadeia após falha.");
 }
-if (!cloud.includes("const baseSnapshot = lastQueueSnapshot;") ||
-    !cloud.includes("const expectedSnapshot = Array.isArray(baseSnapshot)") ||
-    !cloud.includes("for (const patient of expectedSnapshot)") ||
-    !cloud.includes("lastQueueSnapshot = lastQueueSnapshot === baseSnapshot ? snapshot : null;")) {
-  throw new Error("Gravações enfileiradas devem preservar o snapshot-base da ação e invalidar estados locais potencialmente desatualizados.");
+for (const required of [
+  "queuedWriteOriginSnapshot",
+  "queuedWriteWorkingSnapshot",
+  "queuedWriteEnqueuedSnapshot",
+  "applyQueueIntent(actionBaseSnapshot, snapshot, expectedSnapshot)",
+  "lastQueueSnapshot = cloneQueueSnapshot(queuedWriteWorkingSnapshot)"
+]) {
+  if (!cloud.includes(required)) throw new Error("Controle de gravações enfileiradas ausente: " + required);
 }
 if (!reception.includes('e.code==="QUEUE_CONFLICT"') ||
     !reception.includes('patients=await window.FAVMED_CLOUD.readQueue({publicMode:false})') ||
