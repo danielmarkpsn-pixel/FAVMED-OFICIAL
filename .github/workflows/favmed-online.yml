@@ -8,6 +8,8 @@ on:
       - migration/favmed-local-parity
     paths:
       - "online/**"
+      - "api/**"
+      - "supabase/**"
       - "fila.json"
       - "index.html"
       - "consultorio.html"
@@ -20,6 +22,8 @@ on:
   pull_request:
     paths:
       - "online/**"
+      - "api/**"
+      - "supabase/**"
       - "fila.json"
       - "index.html"
       - "consultorio.html"
