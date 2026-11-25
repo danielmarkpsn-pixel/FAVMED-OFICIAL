@@ -139,4 +139,41 @@ for (const forbidden of ["'cpf'", "'birthDate'", "'insurance'", "'document'"]) {
   if (publicDisplayMigration.includes(forbidden)) throw new Error("A fila pública não pode expor dados pessoais: " + forbidden);
 }
 
+
+const publicQueueMigration = readFileSync("supabase/migrations/20261123193000_favmed_queue_version_and_public_projection.sql", "utf8");
+for (const required of [
+  "drop policy if exists favmed_public_queue_days_deny_direct_access",
+  "create trigger favmed_refresh_public_queue_projection",
+  "after insert or update or delete on app_private.favmed_queue_days",
+  "revoke all on function public.favmed_get_public_queue(text) from public, authenticated",
+  "grant execute on function public.favmed_get_public_queue(text) to anon"
+]) {
+  if (!publicQueueMigration.includes(required)) throw new Error("Migração da projeção pública ausente ou insegura: " + required);
+}
+if (publicQueueMigration.includes("grant execute on function public.favmed_get_public_queue(text) to authenticated")) {
+  throw new Error("A RPC pública da sala não deve conceder EXECUTE a authenticated.");
+}
+
+for (const required of [
+  's-maxage=5, max-age=0',
+  'no-store, max-age=0',
+  'CACHE_TTL_SECONDS = 5'
+]) {
+  if (!publicQueueApi.includes(required)) throw new Error("Cache público/CDN fora dos limites esperados: " + required);
+}
+if (!publicQueueApi.includes("refreshLockContended") || !publicQueueApi.includes("attempt < 5")) {
+  throw new Error("O endpoint público deve coalescer consultas concorrentes e ter fallback limitado.");
+}
+
+const mergeMigration = readFileSync("supabase/migrations/20261114194111_favmed_queue_field_level_merge.sql", "utf8");
+for (const required of [
+  "favmed_merge_queue_patient_patch",
+  "QUEUE_CONFLICT",
+  "v_service_key",
+  "serviceStates",
+  "pg_advisory_xact_lock"
+]) {
+  if (!mergeMigration.includes(required)) throw new Error("Proteção contra conflito da fila ausente: " + required);
+}
+
 console.log("FAVMED local parity checks passed.");
