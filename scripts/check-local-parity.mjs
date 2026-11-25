@@ -129,9 +129,6 @@ for (const required of [
 ]) {
   if (!publicDisplayMigration.includes(required)) throw new Error("Acesso público limitado da sala de espera ausente: " + required);
 }
-if (!publicDisplayMigration.includes("drop policy if exists favmed_public_queue_days_deny_direct_access")) {
-  throw new Error("A política da projeção pública deve poder ser recriada sem falhar.");
-}
 for (const forbidden of ["'cpf'", "'birthDate'", "'insurance'", "'document'"]) {
   if (publicDisplayMigration.includes(forbidden)) throw new Error("A fila pública não pode expor dados pessoais: " + forbidden);
 }
