@@ -150,8 +150,8 @@ for (const required of [
 ]) {
   if (!publicQueueMigration.includes(required)) throw new Error("Migração da projeção pública ausente ou insegura: " + required);
 }
-if (publicQueueMigration.includes("grant execute on function public.favmed_get_public_queue(text) to authenticated")) {
-  throw new Error("A RPC pública da sala não deve conceder EXECUTE a authenticated.");
+if (!publicQueueMigration.includes("revoke all on function public.favmed_get_public_queue(text) from public, authenticated")) {
+  throw new Error("A RPC pública da sala deve revogar EXECUTE de PUBLIC e authenticated.");
 }
 
 for (const required of [
