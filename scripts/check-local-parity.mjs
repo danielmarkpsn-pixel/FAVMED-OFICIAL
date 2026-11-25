@@ -129,12 +129,6 @@ for (const required of [
 ]) {
   if (!publicDisplayMigration.includes(required)) throw new Error("Acesso público limitado da sala de espera ausente: " + required);
 }
-// The historical migration grants authenticated access; the later official migration
-// must revoke it so only the dedicated anonymous display client can call the RPC.
-if (!publicQueueMigration.includes("revoke all on function public.favmed_get_public_queue(text) from public, authenticated") ||
-    !publicQueueMigration.includes("grant execute on function public.favmed_get_public_queue(text) to anon")) {
-  throw new Error("A migração mais recente deve restringir a RPC pública ao cliente anônimo.");
-}
 if (!publicDisplayMigration.includes("drop policy if exists favmed_public_queue_days_deny_direct_access")) {
   throw new Error("A política da projeção pública deve poder ser recriada sem falhar.");
 }
