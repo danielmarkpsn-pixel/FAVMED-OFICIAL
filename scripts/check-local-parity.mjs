@@ -170,4 +170,22 @@ for (const required of [
   if (!mergeMigration.includes(required)) throw new Error("Proteção contra conflito da fila ausente: " + required);
 }
 
+const transitionGuardMigration = readFileSync("supabase/migrations/20261126130000_favmed_professional_transition_guard.sql", "utf8");
+for (const required of [
+  "favmed_validate_professional_queue_transitions",
+  "before update on app_private.favmed_queue_days",
+  "v_old_status = 'Aguardando' and v_new_status = 'Chamado'",
+  "v_old_status = 'Chamado' and v_new_status in ('Atendendo', 'Aguardando')",
+  "v_old_status = 'Atendendo' and v_new_status = 'Liberado'",
+  "Transição inválida do atendimento"
+]) {
+  if (!transitionGuardMigration.includes(required)) throw new Error("Validação SQL do fluxo profissional ausente: " + required);
+}
+for (const required of [
+  'const allowedTransitions={call:["Aguardando"],repeat:["Chamado"],attend:["Chamado"],cancel:["Chamado"],release:["Atendendo"]}',
+  "stateFor(p,service)",
+  "Ação inválida para o estado atual do atendimento"
+]) {
+  if (!professional.includes(required)) throw new Error("Validação da sequência na tela profissional ausente: " + required);
+}
 console.log("FAVMED local parity checks passed.");
