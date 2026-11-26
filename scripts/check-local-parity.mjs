@@ -173,6 +173,7 @@ for (const required of [
 const transitionGuardMigration = readFileSync("supabase/migrations/20261126130000_favmed_professional_transition_guard.sql", "utf8");
 for (const required of [
   "favmed_validate_professional_queue_transitions",
+  "if coalesce(v_role, '') <> 'profissional' then",
   "before update on app_private.favmed_queue_days",
   "v_old_status = 'Aguardando' and v_new_status = 'Chamado'",
   "v_old_status = 'Chamado' and v_new_status in ('Atendendo', 'Aguardando')",
