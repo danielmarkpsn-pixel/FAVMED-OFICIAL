@@ -178,7 +178,8 @@ for (const required of [
   "v_old_status = 'Aguardando' and v_new_status = 'Chamado'",
   "v_old_status = 'Chamado' and v_new_status in ('Atendendo', 'Aguardando')",
   "v_old_status = 'Atendendo' and v_new_status = 'Liberado'",
-  "Transição inválida do atendimento"
+  "Transição inválida do atendimento",
+  "Profissional não pode cadastrar pacientes na fila"
 ]) {
   if (!transitionGuardMigration.includes(required)) throw new Error("Validação SQL do fluxo profissional ausente: " + required);
 }
