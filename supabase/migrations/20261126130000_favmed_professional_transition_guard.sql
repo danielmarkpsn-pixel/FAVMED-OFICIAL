@@ -80,6 +80,18 @@ begin
     end loop;
   end loop;
 
+  for v_new_patient in
+    select value from jsonb_array_elements(coalesce(new.queue, '[]'::jsonb))
+  loop
+    if not exists (
+      select 1
+        from jsonb_array_elements(coalesce(old.queue, '[]'::jsonb)) as old_rows(value)
+       where old_rows.value->>'id' = v_new_patient->>'id'
+    ) then
+      raise exception 'Profissional não pode cadastrar pacientes na fila' using errcode = '42501';
+    end if;
+  end loop;
+
   return new;
 end;
 $function$;
