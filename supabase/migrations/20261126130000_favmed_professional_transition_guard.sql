@@ -42,9 +42,9 @@ begin
                          then v_new_patient->'serviceStates' else '{}'::jsonb end;
 
     for v_service in
-      select key from jsonb_object_keys(v_old_states)
+      select k from jsonb_object_keys(v_old_states) as old_keys(k)
       union
-      select key from jsonb_object_keys(v_new_states)
+      select k from jsonb_object_keys(v_new_states) as new_keys(k)
     loop
       v_old_status := coalesce(
         v_old_states->v_service->>'status',
