@@ -20,7 +20,7 @@ begin
     from public.profiles p
    where p.id = auth.uid() and p.active = true;
 
-  if v_role <> 'profissional' then
+  if coalesce(v_role, '') <> 'profissional' then
     return new;
   end if;
 
