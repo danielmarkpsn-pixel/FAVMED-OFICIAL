@@ -539,14 +539,15 @@ function renderEditExamOptions(p){
  Object.entries(current).forEach(([room,values])=>(Array.isArray(values)?values:[]).forEach(value=>{if(!known.has(room+"|"+value))all.push({room,value,label:String(value),legacy:true});}));
  const selected=(room,value)=>(Array.isArray(current[room])?current[room]:[]).some(x=>String(x)===String(value));
  const groups={};all.forEach(x=>{if(!groups[x.room])groups[x.room]=[];if(!groups[x.room].some(y=>String(y.value)===String(x.value)))groups[x.room].push(x);});
- const order=["Sala 1","Sala 2","Sala 3","Sala 4"];const roomTitles={};document.querySelectorAll("#patientForm .exam-room-menu").forEach(d=>{const summary=d.querySelector("summary")?.textContent.trim()||"";const room=order.find(r=>summary.toUpperCase().startsWith(r.toUpperCase()));if(room)roomTitles[room]=summary;});
- target.innerHTML='<div class="field"><label class="service-option" style="white-space:normal"><input type="checkbox" id="editAsoPending"> Indicativo: este paciente ainda vai fazer ASO (pendente na fila)</label><p class="sub" style="margin:6px 0 0">Este marcador não confirma a realização do ASO.</p></div>'+
- order.filter(room=>groups[room]).map(room=>'<details class="exam-room-menu edit-exam-room-menu"><summary>'+esc(roomTitles[room]||room.toUpperCase())+'</summary><div class="field"><label>Selecione os exames desta sala</label><div class="service-options">'+groups[room].map(x=>'<label class="service-option"><input type="checkbox" name="editExamChoice" data-room="'+esc(x.room)+'" value="'+esc(x.value)+'"'+(selected(x.room,x.value)?' checked':'')+'> '+esc(x.label)+(x.legacy?' (já cadastrado)':'')+'</label>').join('')+'</div></div></details>').join('');
- const aso=target.querySelector("#editAsoPending");if(aso)aso.checked=!!p.asoPending;
+ const order=["Sala 1","Sala 2","Sala 3","Sala 4"];
+ const roomTitles={};document.querySelectorAll("#patientForm .exam-room-menu").forEach(d=>{const summary=d.querySelector("summary")?.textContent.trim()||"";const room=order.find(r=>summary.toUpperCase().startsWith(r.toUpperCase()));if(room)roomTitles[room]=summary;});
+ let html="";
+ order.forEach(room=>{if(!groups[room])return;html+='<details class="exam-room-menu edit-exam-room-menu"><summary>'+esc(roomTitles[room]||room.toUpperCase())+'</summary><div class="field"><label>Selecione os exames desta sala</label><div class="service-options">';groups[room].forEach(x=>{html+='<label class="service-option"><input type="checkbox" name="editExamChoice" data-room="'+esc(x.room)+'" value="'+esc(x.value)+'"'+(selected(x.room,x.value)?' checked':'')+'> '+esc(x.label)+(x.legacy?' (já cadastrado)':'')+'</label>';});html+='</div></div></details>';});
+ target.innerHTML=html;
 }
 function renderEditRoomPicker(){const select=$("editRooms"),target=$("editRoomOptions");if(!select||!target)return;target.innerHTML=Array.from(select.options).map(o=>'<label class="service-option"><input type="checkbox" data-edit-room="'+esc(o.value)+'"'+(o.selected?" checked":"")+"> "+esc(o.text)+"</label>").join("");target.querySelectorAll("input[data-edit-room]").forEach(box=>box.addEventListener("change",()=>{const option=Array.from(select.options).find(o=>o.value===box.dataset.editRoom);if(option)option.selected=box.checked;}));}
 const receptionNavButtons=Array.from(document.querySelectorAll("[data-open-module]"));const receptionLayout=document.querySelector(".reception-layout"),receptionForm=$("patientForm"),receptionEdit=$("editPatientModule"),receptionTitle=$("receptionWorkspaceTitle");function openReceptionModule(name,toggle=true){const isOpen=receptionLayout&&receptionLayout.classList.contains("panel-open"),current=receptionLayout&&receptionLayout.dataset.activeModule;if(toggle&&isOpen&&current===name){receptionLayout.classList.remove("panel-open");delete receptionLayout.dataset.activeModule;receptionNavButtons.forEach(b=>b.classList.remove("active"));document.querySelectorAll("#patientForm .reception-module").forEach(m=>{m.style.display="none";m.open=false;});if(receptionForm)delete receptionForm.dataset.active;if(receptionEdit){receptionEdit.hidden=true;receptionEdit.open=false;}document.querySelectorAll("[data-reception-control]").forEach(p=>p.hidden=true);return;}if(receptionLayout){receptionLayout.classList.add("panel-open");receptionLayout.dataset.activeModule=name;}receptionNavButtons.forEach(b=>b.classList.toggle("active",b.dataset.openModule===name));document.querySelectorAll("#patientForm .reception-module").forEach(m=>{const active=m.dataset.module===name;m.style.display=active?"block":"none";m.open=active;});if(receptionForm)receptionForm.dataset.active=name;if(receptionEdit){receptionEdit.hidden=name!=="editar";receptionEdit.open=name==="editar";}document.querySelectorAll("[data-reception-control]").forEach(p=>p.hidden=p.dataset.receptionControl!==name);const titles={cadastro:"Cadastrar Paciente",editar:"Editar Pacientes","tipo-exame":"Tipo de Exame",salas:"Salas / Atendimentos",exames:"Exames Específicos",dashboard:"Fichas / Dashboard",voice:"Chamador de Voz",media:"Mídia da Sala"};if(receptionTitle)receptionTitle.textContent=titles[name]||"Recepção";if(name==="editar")refreshEditPatientOptions();}
-receptionNavButtons.forEach(button=>button.addEventListener("click",()=>openReceptionModule(button.dataset.openModule)));function openPatientEditor(p){openReceptionModule("editar",false);$("editPatientModule").hidden=false;$("editPatientModule").open=true;["editRoomsModule","editExamsModule"].forEach(id=>{const section=$(id);if(section)section.open=false;});refreshEditPatientOptions(p.id);$("editPatientName").value=p.name||"";$("editCpf").value=p.cpf||"";$("editBirth").value=p.birthDate||"";$("editInsurance").value=p.insurance||"";$("editJob").value=p.job||"";$("editPatientPdf").value="";Array.from($("editRooms").options).forEach(o=>o.selected=roomsOf(p).includes(o.value));renderEditRoomPicker();$("editAsoPending").checked=!!p.asoPending;renderEditExamOptions(p);$("editPatientModule").scrollIntoView({behavior:"smooth",block:"start"});}
+receptionNavButtons.forEach(button=>button.addEventListener("click",()=>openReceptionModule(button.dataset.openModule)));function openPatientEditor(p){openReceptionModule("editar",false);$("editPatientModule").hidden=false;$("editPatientModule").open=true;["editRoomsModule","editExamsModule"].forEach(id=>{const section=$(id);if(section)section.open=false;});["editRoomsModule","editExamsModule"].forEach(id=>{const section=$(id);if(section)section.open=false;});refreshEditPatientOptions(p.id);$("editPatientName").value=p.name||"";$("editCpf").value=p.cpf||"";$("editBirth").value=p.birthDate||"";$("editInsurance").value=p.insurance||"";$("editJob").value=p.job||"";$("editPatientPdf").value="";Array.from($("editRooms").options).forEach(o=>o.selected=roomsOf(p).includes(o.value));renderEditRoomPicker();$("editAsoPending").checked=!!p.asoPending;renderEditExamOptions(p);$("editPatientModule").scrollIntoView({behavior:"smooth",block:"start"});}
 $("editPatientSelect").addEventListener("change",()=>{const p=patients.find(x=>String(x.id)===$("editPatientSelect").value);if(p)openPatientEditor(p);});
 $("editPatientModule").addEventListener("toggle",()=>{if($("editPatientModule").open){refreshEditPatientOptions();["editRoomsModule","editExamsModule"].forEach(id=>{const section=$(id);if(section)section.open=false;});}});
 $("savePatientEdits").addEventListener("click",async()=>{const p=patients.find(x=>String(x.id)===$("editPatientSelect").value);if(!p){notify("Selecione um paciente para editar.");return;}const editedName=$("editPatientName").value.trim();if(!editedName){notify("Informe o nome do paciente.");$("editPatientName").focus();return;}p.name=editedName.toLocaleUpperCase("pt-BR");const editFile=$("editPatientPdf").files&&$("editPatientPdf").files[0];if(editFile){if(!/\.pdf$/i.test(editFile.name)||(editFile.type&&editFile.type!=="application/pdf")||editFile.size>10*1024*1024){notify("Anexe um PDF válido de até 10 MB.");return;}try{
@@ -597,20 +598,7 @@ function showReceptionFicha(p){
  const w=window.open("","_blank");
  if(!w){notify("Permita pop-ups para visualizar a ficha.");return;}
  const safe=value=>String(value??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
- w.document.write("<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'><title>Ficha - "+safe(p.name||"Paciente")+"</title><style>@page{size:A4 portrait;margin:18mm}body{font:15px Arial;color:#20313a;line-height:1.6}h1{color:#087f8c}section{border:1px solid #dce5e9;border-radius:10px;padding:20px;white-space:pre-line}</style></head><body><button onclick='print()'>Imprimir / Salvar em PDF</button><h1>Clínica Favmed — Ficha do paciente</h1><section>"+safe(content)+"</section><style id="edit-exam-room-parity-20261128">
-#editPatientModule #editExamOptions{display:block!important;min-width:0}
-#editPatientModule .edit-exam-room-menu{display:block!important;margin:8px 0!important;border:1px solid #d8e6e8!important;border-radius:10px!important;overflow:hidden;background:#fff}
-#editPatientModule .edit-exam-room-menu>summary{display:block;cursor:pointer;list-style:none;background:#f2f8f7;padding:10px 12px!important;font-size:11.5px;font-weight:700;color:#285e58}
-#editPatientModule .edit-exam-room-menu>summary::-webkit-details-marker{display:none}
-#editPatientModule .edit-exam-room-menu>summary:after{content:"＋";float:right}
-#editPatientModule .edit-exam-room-menu[open]>summary:after{content:"−"}
-#editPatientModule .edit-exam-room-menu .field{padding:9px 10px;margin:0}
-#editPatientModule .edit-exam-room-menu .service-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 9px}
-#patientDateFilter{appearance:none!important;-webkit-appearance:none!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;border-radius:inherit!important}
-.date-filter input[type=date]::-webkit-calendar-picker-indicator{background:transparent!important;border:0!important;box-shadow:none!important;padding:0 2px!important;cursor:pointer}
-.date-filter{overflow:hidden}
-</style>
-</body></html>");
+ w.document.write("<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'><title>Ficha - "+safe(p.name||"Paciente")+"</title><style>@page{size:A4 portrait;margin:18mm}body{font:15px Arial;color:#20313a;line-height:1.6}h1{color:#087f8c}section{border:1px solid #dce5e9;border-radius:10px;padding:20px;white-space:pre-line}</style></head><body><button onclick='print()'>Imprimir / Salvar em PDF</button><h1>Clínica Favmed — Ficha do paciente</h1><section>"+safe(content)+"</section></body></html>");
  w.document.close();
 }
 
@@ -712,6 +700,19 @@ body{background-color:#f3f7f8!important;background-image:linear-gradient(to top,
 #editPatientModule .edit-section[open]>summary:after{content:"−"!important}
 #savePatientEdits{font-size:11.5px!important;min-height:34px!important;padding:7px 14px!important}
 @media(max-width:760px){.hero{margin-bottom:10px!important}.reception-layout .queue-filters{transform:none;padding-top:4px!important}}
+</style>
+<style id="edit-exam-room-parity-20261128">
+#editPatientModule #editExamOptions{display:block!important;min-width:0}
+#editPatientModule .edit-exam-room-menu{display:block!important;margin:8px 0!important;border:1px solid #d8e6e8!important;border-radius:10px!important;overflow:hidden;background:#fff}
+#editPatientModule .edit-exam-room-menu>summary{display:block;cursor:pointer;list-style:none;background:#f2f8f7;padding:10px 12px!important;font-size:11.5px;font-weight:700;color:#285e58}
+#editPatientModule .edit-exam-room-menu>summary::-webkit-details-marker{display:none}
+#editPatientModule .edit-exam-room-menu>summary:after{content:"＋";float:right}
+#editPatientModule .edit-exam-room-menu[open]>summary:after{content:"−"}
+#editPatientModule .edit-exam-room-menu .field{padding:9px 10px;margin:0}
+#editPatientModule .edit-exam-room-menu .service-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 9px}
+#patientDateFilter{appearance:none!important;-webkit-appearance:none!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;border-radius:inherit!important}
+.date-filter input[type=date]::-webkit-calendar-picker-indicator{background:transparent!important;border:0!important;box-shadow:none!important;padding:0 2px!important;cursor:pointer}
+.date-filter{overflow:hidden}
 </style>
 </body>
 </html>
