@@ -594,40 +594,7 @@ function showReceptionFicha(p){
  const w=window.open("","_blank");
  if(!w){notify("Permita pop-ups para visualizar a ficha.");return;}
  const safe=value=>String(value??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
- w.document.write("<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'><title>Ficha - "+safe(p.name||"Paciente")+"</title><style>@page{size:A4 portrait;margin:18mm}body{font:15px Arial;color:#20313a;line-height:1.6}h1{color:#087f8c}section{border:1px solid #dce5e9;border-radius:10px;padding:20px;white-space:pre-line}</style></head><body><button onclick='print()'>Imprimir / Salvar em PDF</button><h1>Clínica Favmed — Ficha do paciente</h1><section>"+safe(content)+"</section>
-<style id="markys-sga-visual-parity-refinement">
-/* Ajustes de densidade e hierarquia visual alinhados ao MARKYS SGA */
-.reception-layout .stats{gap:8px!important;margin:0 0 12px!important}
-.stats .stat{padding:8px 12px!important;border-radius:10px!important;box-shadow:none!important}
-.stats .stat span{font-size:10px!important;line-height:1.2!important}
-.stats .stat strong{font-size:19px!important;line-height:1.1!important;margin-top:2px!important}
-.reception-layout .queuehead{align-items:center!important;gap:10px!important;margin-bottom:12px!important}
-.reception-layout .queue-filters{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:8px!important;flex:0 1 500px!important;min-width:280px!important;flex-wrap:wrap!important}
-.reception-layout .queue-filters .search{flex:1 1 220px!important;min-width:170px!important;max-width:none!important;width:auto!important;padding:8px 10px!important;min-height:34px!important;font-size:12px!important;border-radius:8px!important}
-.reception-layout .queue-filters .date-filter{display:flex!important;align-items:center!important;gap:6px!important;flex:0 0 205px!important;min-width:205px!important;padding:0 8px!important;font-size:10px!important;border-radius:8px!important;min-height:34px!important}
-.reception-layout .queue-filters .date-filter input{min-width:0!important;width:100%!important;padding:7px 2px!important;font-size:11px!important}
-.reception-layout .reception-main,.reception-layout .reception-workspace,.reception-layout .reception-sidebar{font-size:11.5px!important;line-height:1.35!important}
-.reception-layout .reception-workspace-head h3{font-size:15px!important}
-.reception-layout .reception-workspace .field label{font-size:10px!important;margin-bottom:3px!important}
-.reception-layout .reception-workspace .field input,.reception-layout .reception-workspace .field select{font-size:11.5px!important;min-height:32px!important;padding:5px 8px!important}
-.reception-layout .reception-workspace .form-module>summary,
-.reception-layout .reception-workspace .edit-section>summary{font-size:11.5px!important;padding:9px 11px!important}
-#editPatientModule .edit-section{display:block!important;margin:0 0 8px!important}
-#editPatientModule .edit-section>summary{cursor:pointer!important;min-height:34px!important;padding:9px 11px!important;font-size:11.5px!important}
-#editPatientModule .edit-section-content{padding:8px 10px!important}
-#editPatientModule .edit-data-grid{gap:7px 10px!important}
-#editPatientModule .edit-data-grid .field{margin:2px 0!important}
-#patientForm #registerPatientSubmit{display:none!important}
-#patientForm[data-active="exames"] #registerPatientSubmit{display:block!important;max-width:360px!important;margin:10px 0 0!important}
-@media(max-width:760px){
- .reception-layout .queue-filters{flex:1 1 100%!important;min-width:0!important;justify-content:stretch!important}
- .reception-layout .queue-filters .search,.reception-layout .queue-filters .date-filter{flex:1 1 100%!important;min-width:0!important;width:100%!important}
- .stats .stat{padding:7px 9px!important}
- .stats .stat span{font-size:9px!important}
- .stats .stat strong{font-size:17px!important}
-}
-</style>
-</body></html>");
+ w.document.write("<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'><title>Ficha - "+safe(p.name||"Paciente")+"</title><style>@page{size:A4 portrait;margin:18mm}body{font:15px Arial;color:#20313a;line-height:1.6}h1{color:#087f8c}section{border:1px solid #dce5e9;border-radius:10px;padding:20px;white-space:pre-line}</style></head><body><button onclick='print()'>Imprimir / Salvar em PDF</button><h1>Clínica Favmed — Ficha do paciente</h1><section>"+safe(content)+"</section></body></html>");
  w.document.close();
 }
 
@@ -676,5 +643,37 @@ if(publicMode){
 }
 })();
 </script>
+<style id="markys-sga-visual-parity-refinement">
+/* Ajustes de densidade e hierarquia visual alinhados ao MARKYS SGA */
+.reception-layout .stats{gap:8px!important;margin:0 0 12px!important}
+.stats .stat{padding:8px 12px!important;border-radius:10px!important;box-shadow:none!important}
+.stats .stat span{font-size:10px!important;line-height:1.2!important}
+.stats .stat strong{font-size:19px!important;line-height:1.1!important;margin-top:2px!important}
+.reception-layout .queuehead{align-items:center!important;gap:10px!important;margin-bottom:12px!important}
+.reception-layout .queue-filters{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:8px!important;flex:0 1 500px!important;min-width:280px!important;flex-wrap:wrap!important}
+.reception-layout .queue-filters .search{flex:1 1 220px!important;min-width:170px!important;max-width:none!important;width:auto!important;padding:8px 10px!important;min-height:34px!important;font-size:12px!important;border-radius:8px!important}
+.reception-layout .queue-filters .date-filter{display:flex!important;align-items:center!important;gap:6px!important;flex:0 0 205px!important;min-width:205px!important;padding:0 8px!important;font-size:10px!important;border-radius:8px!important;min-height:34px!important}
+.reception-layout .queue-filters .date-filter input{min-width:0!important;width:100%!important;padding:7px 2px!important;font-size:11px!important}
+.reception-layout .reception-main,.reception-layout .reception-workspace,.reception-layout .reception-sidebar{font-size:11.5px!important;line-height:1.35!important}
+.reception-layout .reception-workspace-head h3{font-size:15px!important}
+.reception-layout .reception-workspace .field label{font-size:10px!important;margin-bottom:3px!important}
+.reception-layout .reception-workspace .field input,.reception-layout .reception-workspace .field select{font-size:11.5px!important;min-height:32px!important;padding:5px 8px!important}
+.reception-layout .reception-workspace .form-module>summary,
+.reception-layout .reception-workspace .edit-section>summary{font-size:11.5px!important;padding:9px 11px!important}
+#editPatientModule .edit-section{display:block!important;margin:0 0 8px!important}
+#editPatientModule .edit-section>summary{cursor:pointer!important;min-height:34px!important;padding:9px 11px!important;font-size:11.5px!important}
+#editPatientModule .edit-section-content{padding:8px 10px!important}
+#editPatientModule .edit-data-grid{gap:7px 10px!important}
+#editPatientModule .edit-data-grid .field{margin:2px 0!important}
+#patientForm #registerPatientSubmit{display:none!important}
+#patientForm[data-active="exames"] #registerPatientSubmit{display:block!important;max-width:360px!important;margin:10px 0 0!important}
+@media(max-width:760px){
+ .reception-layout .queue-filters{flex:1 1 100%!important;min-width:0!important;justify-content:stretch!important}
+ .reception-layout .queue-filters .search,.reception-layout .queue-filters .date-filter{flex:1 1 100%!important;min-width:0!important;width:100%!important}
+ .stats .stat{padding:7px 9px!important}
+ .stats .stat span{font-size:9px!important}
+ .stats .stat strong{font-size:17px!important}
+}
+</style>
 </body>
 </html>
