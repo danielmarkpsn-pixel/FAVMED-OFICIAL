@@ -534,16 +534,23 @@ function refreshEditPatientOptions(selectedId){const sel=$("editPatientSelect");
 function renderEditExamOptions(p){
  const target=$("editExamOptions");if(!target)return;
  const current=p.examsByRoom&&typeof p.examsByRoom==="object"?p.examsByRoom:{};
- const configured=Array.from(document.querySelectorAll('input[name^="examSala"]')).map(input=>({room:input.name.replace(/^examSala/,"Sala "),value:input.value,label:input.closest("label")?.textContent.trim()||input.value})).filter(x=>x.room&&x.value);
- const known=new Set(configured.map(x=>x.room+"|"+x.value));const all=[...configured];
- Object.entries(current).forEach(([room,values])=>(Array.isArray(values)?values:[]).forEach(value=>{if(!known.has(room+"|"+value))all.push({room,value,label:String(value),legacy:true});}));
- const selected=(room,value)=>(Array.isArray(current[room])?current[room]:[]).some(x=>String(x)===String(value));
- const groups={};all.forEach(x=>{if(!groups[x.room])groups[x.room]=[];if(!groups[x.room].some(y=>String(y.value)===String(x.value)))groups[x.room].push(x);});
  const order=["Sala 1","Sala 2","Sala 3","Sala 4"];
- const roomTitles={};document.querySelectorAll("#patientForm .exam-room-menu").forEach(d=>{const summary=d.querySelector("summary")?.textContent.trim()||"";const room=order.find(r=>summary.toUpperCase().startsWith(r.toUpperCase()));if(room)roomTitles[room]=summary;});
- let html="";
- order.forEach(room=>{if(!groups[room])return;html+='<details class="exam-room-menu edit-exam-room-menu"><summary>'+esc(roomTitles[room]||room.toUpperCase())+'</summary><div class="field"><label>Selecione os exames desta sala</label><div class="service-options">';groups[room].forEach(x=>{html+='<label class="service-option"><input type="checkbox" name="editExamChoice" data-room="'+esc(x.room)+'" value="'+esc(x.value)+'"'+(selected(x.room,x.value)?' checked':'')+'> '+esc(x.label)+(x.legacy?' (já cadastrado)':'')+'</label>';});html+='</div></div></details>';});
- target.innerHTML=html;
+ const sourceMenus=Array.from(document.querySelectorAll('[data-module="exames"] .exam-room-menu'));
+ target.replaceChildren();const known=new Set();
+ sourceMenus.forEach((source,index)=>{
+  const room=order.find(r=>(source.querySelector("summary")?.textContent||"").trim().toUpperCase().startsWith(r.toUpperCase()))||order[index];
+  if(!room)return;
+  const menu=source.cloneNode(true);menu.classList.add("edit-exam-room-menu");
+  menu.querySelectorAll('input[type="checkbox"]').forEach(input=>{const value=input.value;input.name="editExamChoice";input.dataset.room=room;input.checked=(Array.isArray(current[room])?current[room]:[]).some(x=>String(x)===String(value));known.add(room+"|"+value);});
+  target.appendChild(menu);
+ });
+ order.forEach(room=>{
+  const extras=(Array.isArray(current[room])?current[room]:[]).filter(value=>!known.has(room+"|"+value));if(!extras.length)return;
+  let menu=Array.from(target.querySelectorAll(".edit-exam-room-menu")).find(node=>(node.querySelector("summary")?.textContent||"").trim().toUpperCase().startsWith(room.toUpperCase()));
+  if(!menu){menu=document.createElement("details");menu.className="exam-room-menu edit-exam-room-menu";const summary=document.createElement("summary");summary.textContent=room.toUpperCase();menu.appendChild(summary);const field=document.createElement("div");field.className="field";const options=document.createElement("div");options.className="service-options";field.appendChild(options);menu.appendChild(field);target.appendChild(menu);}
+  let options=menu.querySelector(".service-options");if(!options){const field=menu.querySelector(".field")||menu.appendChild(document.createElement("div"));field.className="field";options=document.createElement("div");options.className="service-options";field.appendChild(options);}
+  extras.forEach(value=>{const label=document.createElement("label");label.className="service-option";const input=document.createElement("input");input.type="checkbox";input.name="editExamChoice";input.dataset.room=room;input.value=String(value);input.checked=true;label.append(input,document.createTextNode(" "+String(value)+" (JÁ CADASTRADO)"));options.appendChild(label);});
+ });
 }
 function renderEditRoomPicker(){const select=$("editRooms"),target=$("editRoomOptions");if(!select||!target)return;target.innerHTML=Array.from(select.options).map(o=>'<label class="service-option"><input type="checkbox" data-edit-room="'+esc(o.value)+'"'+(o.selected?" checked":"")+"> "+esc(o.text)+"</label>").join("");target.querySelectorAll("input[data-edit-room]").forEach(box=>box.addEventListener("change",()=>{const option=Array.from(select.options).find(o=>o.value===box.dataset.editRoom);if(option)option.selected=box.checked;}));}
 const receptionNavButtons=Array.from(document.querySelectorAll("[data-open-module]"));const receptionLayout=document.querySelector(".reception-layout"),receptionForm=$("patientForm"),receptionEdit=$("editPatientModule"),receptionTitle=$("receptionWorkspaceTitle");function openReceptionModule(name,toggle=true){const isOpen=receptionLayout&&receptionLayout.classList.contains("panel-open"),current=receptionLayout&&receptionLayout.dataset.activeModule;if(toggle&&isOpen&&current===name){receptionLayout.classList.remove("panel-open");delete receptionLayout.dataset.activeModule;receptionNavButtons.forEach(b=>b.classList.remove("active"));document.querySelectorAll("#patientForm .reception-module").forEach(m=>{m.style.display="none";m.open=false;});if(receptionForm)delete receptionForm.dataset.active;if(receptionEdit){receptionEdit.hidden=true;receptionEdit.open=false;}document.querySelectorAll("[data-reception-control]").forEach(p=>p.hidden=true);return;}if(receptionLayout){receptionLayout.classList.add("panel-open");receptionLayout.dataset.activeModule=name;}receptionNavButtons.forEach(b=>b.classList.toggle("active",b.dataset.openModule===name));document.querySelectorAll("#patientForm .reception-module").forEach(m=>{const active=m.dataset.module===name;m.style.display=active?"block":"none";m.open=active;});if(receptionForm)receptionForm.dataset.active=name;if(receptionEdit){receptionEdit.hidden=name!=="editar";receptionEdit.open=name==="editar";}document.querySelectorAll("[data-reception-control]").forEach(p=>p.hidden=p.dataset.receptionControl!==name);const titles={cadastro:"Cadastrar Paciente",editar:"Editar Pacientes","tipo-exame":"Tipo de Exame",salas:"Salas / Atendimentos",exames:"Exames Específicos",dashboard:"Fichas / Dashboard",voice:"Chamador de Voz",media:"Mídia da Sala"};if(receptionTitle)receptionTitle.textContent=titles[name]||"Recepção";if(name==="editar")refreshEditPatientOptions();}
@@ -598,14 +605,7 @@ function showReceptionFicha(p){
  const w=window.open("","_blank");
  if(!w){notify("Permita pop-ups para visualizar a ficha.");return;}
  const safe=value=>String(value??"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
- w.document.write("<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'><title>Ficha - "+safe(p.name||"Paciente")+"</title><style>@page{size:A4 portrait;margin:18mm}body{font:15px Arial;color:#20313a;line-height:1.6}h1{color:#087f8c}section{border:1px solid #dce5e9;border-radius:10px;padding:20px;white-space:pre-line}</style></head><body><button onclick='print()'>Imprimir / Salvar em PDF</button><h1>Clínica Favmed — Ficha do paciente</h1><section>"+safe(content)+"</section>
-<style id="reception-sidebar-image-icons-20261128">
-.reception-nav-btn{display:flex!important;align-items:center!important;gap:11px!important;text-align:left!important;padding:9px 11px!important;min-height:52px!important}
-.reception-nav-btn .reception-nav-icon{display:block!important;width:34px!important;height:34px!important;flex:0 0 34px!important;object-fit:contain!important;border-radius:7px!important}
-.reception-nav-btn span{display:block!important;min-width:0!important;line-height:1.25!important}
-@media(max-width:760px){.reception-nav-btn{gap:8px!important;min-height:48px!important;padding:7px 8px!important}.reception-nav-btn .reception-nav-icon{width:29px!important;height:29px!important;flex-basis:29px!important}}
-</style>
-</body></html>");
+ w.document.write("<!doctype html><html lang='pt-BR'><head><meta charset='utf-8'><title>Ficha - "+safe(p.name||"Paciente")+"</title><style>@page{size:A4 portrait;margin:18mm}body{font:15px Arial;color:#20313a;line-height:1.6}h1{color:#087f8c}section{border:1px solid #dce5e9;border-radius:10px;padding:20px;white-space:pre-line}</style></head><body><button onclick='print()'>Imprimir / Salvar em PDF</button><h1>Clínica Favmed — Ficha do paciente</h1><section>"+safe(content)+"</section></body></html>");
  w.document.close();
 }
 
@@ -720,6 +720,12 @@ body{background-color:#f3f7f8!important;background-image:linear-gradient(to top,
 #patientDateFilter{appearance:none!important;-webkit-appearance:none!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;border-radius:inherit!important}
 .date-filter input[type=date]::-webkit-calendar-picker-indicator{background:transparent!important;border:0!important;box-shadow:none!important;padding:0 2px!important;cursor:pointer}
 .date-filter{overflow:hidden}
+</style>
+<style id="reception-sidebar-image-icons-20261128">
+.reception-nav-btn{display:flex!important;align-items:center!important;gap:11px!important;text-align:left!important;padding:9px 11px!important;min-height:52px!important}
+.reception-nav-btn .reception-nav-icon{display:block!important;width:34px!important;height:34px!important;flex:0 0 34px!important;object-fit:contain!important;border-radius:7px!important}
+.reception-nav-btn span{display:block!important;min-width:0!important;line-height:1.25!important}
+@media(max-width:760px){.reception-nav-btn{gap:8px!important;min-height:48px!important;padding:7px 8px!important}.reception-nav-btn .reception-nav-icon{width:29px!important;height:29px!important;flex-basis:29px!important}}
 </style>
 </body>
 </html>
