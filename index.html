@@ -722,9 +722,9 @@ body{background-color:#f3f7f8!important;background-image:linear-gradient(to top,
 #editPatientModule .edit-exam-room-menu>summary:after{content:"＋";float:right}
 #editPatientModule .edit-exam-room-menu[open]>summary:after{content:"−"}
 #editPatientModule .edit-exam-room-menu .field{padding:9px 10px;margin:0}
-#editPatientModule .edit-exam-room-menu .service-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 9px}
-#patientDateFilter{appearance:none!important;-webkit-appearance:none!important;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;border-radius:inherit!important}
-.date-filter input[type=date]::-webkit-calendar-picker-indicator{background:transparent!important;border:0!important;box-shadow:none!important;padding:0 2px!important;cursor:pointer}
+#editPatientModule .edit-exam-room-menu .service-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+#patientDateFilter{appearance:auto!important;-webkit-appearance:auto!important;color-scheme:light;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;border-radius:inherit!important;min-width:0!important}
+.date-filter input[type=date]::-webkit-calendar-picker-indicator{opacity:1!important;display:block!important;width:16px!important;height:16px!important;margin-left:6px!important;padding:0 2px!important;cursor:pointer;filter:none!important}
 .date-filter{overflow:hidden}
 </style>
 <style id="reception-sidebar-image-icons-20261128">
