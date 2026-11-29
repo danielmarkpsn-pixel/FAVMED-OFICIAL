@@ -536,12 +536,12 @@ function renderEditExamOptions(p){
  const current=p.examsByRoom&&typeof p.examsByRoom==="object"?p.examsByRoom:{};
  const order=["Sala 1","Sala 2","Sala 3","Sala 4"];
  const sourceModule=document.querySelector('#patientForm .reception-module[data-module="exames"]');
- const sourceContent=sourceModule&&sourceModule.querySelector(":scope > .module-content");
- const sourceMenus=sourceContent?Array.from(sourceContent.querySelectorAll(":scope > .exam-room-menu")):[];
+ const sourceMenus=sourceModule?Array.from(sourceModule.querySelectorAll(".exam-room-menu")):[];
  target.replaceChildren();
  const known=new Set();
  order.forEach((room,index)=>{
-  const source=sourceMenus.find(node=>(node.querySelector(":scope > summary")?.textContent||"").trim().toUpperCase().startsWith(room.toUpperCase()))||sourceMenus[index];
+  const sourceName="examSala"+(index+1);
+  const source=sourceMenus.find(node=>Array.from(node.querySelectorAll('input[type="checkbox"]')).some(input=>input.name===sourceName))||sourceMenus[index];
   let menu;
   if(source){
    menu=source.cloneNode(true);
@@ -564,7 +564,7 @@ function renderEditExamOptions(p){
    const options=document.createElement("div");options.className="service-options";
    field.appendChild(options);menu.appendChild(field);
   }
-  const summary=menu.querySelector(":scope > summary");
+  const summary=menu.querySelector("summary");
   if(summary)summary.textContent=room==="Sala 1"?"SALA 1 — RX":room==="Sala 2"?"SALA 2 — COLETA / LABORATÓRIO":room==="Sala 3"?"SALA 3 — AUDIOMETRIA":"SALA 4 — EXAMES COMPLEMENTARES";
   target.appendChild(menu);
   let options=menu.querySelector(".service-options");
