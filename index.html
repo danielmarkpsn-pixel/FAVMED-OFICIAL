@@ -533,48 +533,29 @@ $("voiceSelect").addEventListener("change",()=>{const voice=choosePortugueseFema
 function refreshEditPatientOptions(selectedId){const sel=$("editPatientSelect");if(!sel)return;const old=selectedId||sel.value;sel.innerHTML='<option value="">Selecione um paciente</option>'+patients.filter(p=>p.day===todayKey).map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join("");if(old)sel.value=String(old);}
 function renderEditExamOptions(p){
  const target=$("editExamOptions");if(!target)return;
- const current=p.examsByRoom&&typeof p.examsByRoom==="object"?p.examsByRoom:{};
- const order=["Sala 1","Sala 2","Sala 3","Sala 4"];
+ const selected=p&&p.examsByRoom&&typeof p.examsByRoom==="object"?p.examsByRoom:{};
  const sourceModule=document.querySelector('#patientForm .reception-module[data-module="exames"]');
- const sourceMenus=sourceModule?Array.from(sourceModule.querySelectorAll(".exam-room-menu")):[];
- target.replaceChildren();
- const known=new Set();
- order.forEach((room,index)=>{
-  const sourceName="examSala"+(index+1);
-  const source=sourceMenus.find(node=>Array.from(node.querySelectorAll('input[type="checkbox"]')).some(input=>input.name===sourceName))||sourceMenus[index];
-  let menu;
-  if(source){
-   menu=source.cloneNode(true);
-   menu.classList.add("edit-exam-room-menu");
-   menu.open=false;
-   menu.querySelectorAll('input[type="checkbox"]').forEach(input=>{
-    const value=String(input.value);
-    input.name="editExamChoice";
-    input.dataset.room=room;
-    input.checked=(Array.isArray(current[room])?current[room]:[]).some(x=>String(x)===value);
-    known.add(room+"|"+value);
-   });
-  }else{
-   menu=document.createElement("details");
-   menu.className="exam-room-menu edit-exam-room-menu";
-   const summary=document.createElement("summary");
-   summary.textContent=room.toUpperCase();
-   menu.appendChild(summary);
-   const field=document.createElement("div");field.className="field";
-   const options=document.createElement("div");options.className="service-options";
-   field.appendChild(options);menu.appendChild(field);
-  }
-  const summary=menu.querySelector("summary");
-  if(summary)summary.textContent=room==="Sala 1"?"SALA 1 — RX":room==="Sala 2"?"SALA 2 — COLETA / LABORATÓRIO":room==="Sala 3"?"SALA 3 — AUDIOMETRIA":"SALA 4 — EXAMES COMPLEMENTARES";
-  target.appendChild(menu);
-  let options=menu.querySelector(".service-options");
-  if(!options){const field=menu.querySelector(".field")||menu.appendChild(document.createElement("div"));field.className="field";options=document.createElement("div");options.className="service-options";field.appendChild(options);}
-  (Array.isArray(current[room])?current[room]:[]).filter(value=>!known.has(room+"|"+value)).forEach(value=>{
-   const label=document.createElement("label");label.className="service-option";
-   const input=document.createElement("input");input.type="checkbox";input.name="editExamChoice";input.dataset.room=room;input.value=String(value);input.checked=true;
-   label.append(input,document.createTextNode(" "+String(value)+" (JÁ CADASTRADO)"));options.appendChild(label);
+ const catalog={};
+ ["Sala 1","Sala 2","Sala 3","Sala 4"].forEach((room,index)=>{
+  catalog[room]=[];
+  const inputName="examSala"+(index+1);
+  if(sourceModule)sourceModule.querySelectorAll('input[type="checkbox"][name="'+inputName+'"]').forEach(input=>{
+   const exam=String(input.value||"").trim();
+   if(exam&&!catalog[room].includes(exam))catalog[room].push(exam);
   });
  });
+ Object.entries(selected).forEach(([room,values])=>{
+  if(!catalog[room])catalog[room]=[];
+  (Array.isArray(values)?values:[]).forEach(value=>{const exam=String(value);if(exam&&!catalog[room].includes(exam))catalog[room].push(exam);});
+ });
+ const titles={"Sala 1":"SALA 1 — RX","Sala 2":"SALA 2 — COLETA / LABORATÓRIO","Sala 3":"SALA 3 — AUDIOMETRIA","Sala 4":"SALA 4 — EXAMES COMPLEMENTARES"};
+ target.innerHTML=Object.entries(catalog).map(([room,exams])=>{
+  const choices=exams.map(exam=>{
+   const checked=(Array.isArray(selected[room])?selected[room]:[]).some(value=>String(value)===exam);
+   return '<label class="service-option"><input type="checkbox" name="editExamChoice" data-room="'+esc(room)+'" value="'+esc(exam)+'"'+(checked?' checked':'')+'> '+esc(exam)+'</label>';
+  }).join("");
+  return '<details class="exam-room-menu edit-exam-room-menu"><summary>'+esc(titles[room]||room)+'</summary><div class="field"><div class="service-options">'+choices+'</div></div></details>';
+ }).join("")||'<div class="sub">Nenhum exame cadastrado.</div>';
 }
 function renderEditRoomPicker(){const select=$("editRooms"),target=$("editRoomOptions");if(!select||!target)return;target.innerHTML=Array.from(select.options).map(o=>'<label class="service-option"><input type="checkbox" data-edit-room="'+esc(o.value)+'"'+(o.selected?" checked":"")+"> "+esc(o.text)+"</label>").join("");target.querySelectorAll("input[data-edit-room]").forEach(box=>box.addEventListener("change",()=>{const option=Array.from(select.options).find(o=>o.value===box.dataset.editRoom);if(option)option.selected=box.checked;}));}
 const receptionNavButtons=Array.from(document.querySelectorAll("[data-open-module]"));const receptionLayout=document.querySelector(".reception-layout"),receptionForm=$("patientForm"),receptionEdit=$("editPatientModule"),receptionTitle=$("receptionWorkspaceTitle");function openReceptionModule(name,toggle=true){const isOpen=receptionLayout&&receptionLayout.classList.contains("panel-open"),current=receptionLayout&&receptionLayout.dataset.activeModule;if(toggle&&isOpen&&current===name){receptionLayout.classList.remove("panel-open");delete receptionLayout.dataset.activeModule;receptionNavButtons.forEach(b=>b.classList.remove("active"));document.querySelectorAll("#patientForm .reception-module").forEach(m=>{m.style.display="none";m.open=false;});if(receptionForm)delete receptionForm.dataset.active;if(receptionEdit){receptionEdit.hidden=true;receptionEdit.open=false;}document.querySelectorAll("[data-reception-control]").forEach(p=>p.hidden=true);return;}if(receptionLayout){receptionLayout.classList.add("panel-open");receptionLayout.dataset.activeModule=name;}receptionNavButtons.forEach(b=>b.classList.toggle("active",b.dataset.openModule===name));document.querySelectorAll("#patientForm .reception-module").forEach(m=>{const active=m.dataset.module===name;m.style.display=active?"block":"none";m.open=active;});if(receptionForm)receptionForm.dataset.active=name;if(receptionEdit){receptionEdit.hidden=name!=="editar";receptionEdit.open=name==="editar";}document.querySelectorAll("[data-reception-control]").forEach(p=>p.hidden=p.dataset.receptionControl!==name);const titles={cadastro:"Cadastrar Paciente",editar:"Editar Pacientes","tipo-exame":"Tipo de Exame",salas:"Salas / Atendimentos",exames:"Exames Específicos",dashboard:"Fichas / Dashboard",voice:"Chamador de Voz",media:"Mídia da Sala"};if(receptionTitle)receptionTitle.textContent=titles[name]||"Recepção";if(name==="editar")refreshEditPatientOptions();}
