@@ -195,7 +195,7 @@
       adminButton.id = "favmed-admin-logins";
       adminButton.className = "reception-nav-btn";
       adminButton.href = "/admin-logins.html";
-      adminButton.innerHTML = '<img class="reception-nav-icon" src="ADMINISTRAR LOGINS.png" alt=""><span>Administrar Logins</span>';
+      adminButton.innerHTML = '<img class="reception-nav-icon" src="ADMINISTRAR LOGINS.png" alt="" loading="eager" decoding="async" fetchpriority="high"><span>Administrar Logins</span>';
       adminButton.addEventListener("click", event => {
         if (!profile || profile.role !== "master") {
           event.preventDefault();
@@ -208,7 +208,7 @@
       logoutButton.id = "favmed-logout-nav";
       logoutButton.className = "reception-nav-btn";
       logoutButton.type = "button";
-      logoutButton.innerHTML = '<img class="reception-nav-icon" src="SAIR DA CONTA.png" alt=""><span>Sair da Conta</span>';
+      logoutButton.innerHTML = '<img class="reception-nav-icon" src="SAIR DA CONTA.png" alt="" loading="eager" decoding="async" fetchpriority="high"><span>Sair da Conta</span>';
       logoutButton.addEventListener("click", async () => {
         logoutButton.disabled = true;
         const label = logoutButton.querySelector("span");
