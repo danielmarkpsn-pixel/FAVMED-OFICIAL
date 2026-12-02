@@ -176,15 +176,8 @@
   function addLogoutButton() {
     if (document.getElementById("favmed-logout")) return;
     const profile = cloud.profile;
-    if (profile && ["master", "administrador"].includes(profile.role) && !publicMode && !["/financeiro", "/financeiro.html"].includes(location.pathname) && !document.getElementById("favmed-finance-link")) {
-      const financeButton = document.createElement("a");
-      financeButton.id = "favmed-finance-link";
-      financeButton.href = "/financeiro.html";
-      financeButton.textContent = "Financeiro";
-      financeButton.setAttribute("aria-label", "Abrir módulo Financeiro");
-      financeButton.style.cssText = "position:fixed;right:18px;bottom:68px;z-index:9998;border:0;border-radius:10px;padding:11px 16px;background:#087f8c;color:#fff;text-decoration:none;font:700 13px Segoe UI,Arial,sans-serif;box-shadow:0 4px 16px #0002;cursor:pointer";
-      document.body.appendChild(financeButton);
-    }
+    const financeNav = document.getElementById("favmed-finance-nav");
+    if (financeNav) financeNav.hidden = !(profile && ["master", "administrador"].includes(profile.role) && !publicMode);
     if (profile && profile.role === "master" && !publicMode && !document.getElementById("favmed-admin-logins")) {
       const adminButton = document.createElement("a");
       adminButton.id = "favmed-admin-logins";
