@@ -179,7 +179,7 @@
     const gate = document.createElement("div");
     gate.id = "favmed-module-denied";
     gate.className = "favmed-auth-overlay";
-    gate.innerHTML = '<section class="favmed-auth-card" role="alertdialog" aria-modal="true"><h1>ACESSO RESTRITO</h1><p>USUÁRIO SEM ACESSO AO MÓDULO</p><button type="button" class="favmed-auth-submit" id="favmed-denied-close">VOLTAR</button></section>';
+    gate.innerHTML = '<section class="favmed-auth-card" role="alertdialog" aria-modal="true"><h1>ACESSO RESTRITO</h1><p>USUÁRIO SEM ACESSO AO MÓDULO</p><button type="button" class="favmed-auth-submit" id="favmed-denied-close">VOLTAR À RECEPÇÃO</button></section>';
     document.body.appendChild(gate);
     gate.querySelector("#favmed-denied-close").addEventListener("click", () => gate.remove());
   }
@@ -188,7 +188,16 @@
     if (document.getElementById("favmed-logout-nav")) return;
     const profile = cloud.profile;
     const financeNav = document.getElementById("favmed-finance-nav");
-    if (financeNav) financeNav.hidden = !(profile && !publicMode);
+    if (financeNav) {
+      financeNav.hidden = !(profile && !publicMode);
+      financeNav.addEventListener("click", event => {
+        const allowed = profile && ["master", "administrador"].includes(profile.role);
+        if (!allowed) {
+          event.preventDefault();
+          showModuleDenied();
+        }
+      });
+    }
     const nav = document.querySelector(".reception-nav");
     if (nav && !publicMode) {
       const adminButton = document.createElement("a");
