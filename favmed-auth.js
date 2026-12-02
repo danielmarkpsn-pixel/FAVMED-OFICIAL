@@ -177,7 +177,7 @@
     if (document.getElementById("favmed-logout")) return;
     const profile = cloud.profile;
     const financeNav = document.getElementById("favmed-finance-nav");
-    if (financeNav) financeNav.hidden = !(profile && ["master", "administrador"].includes(profile.role) && !publicMode);
+    if (financeNav) financeNav.hidden = !(profile && !publicMode);
     if (profile && profile.role === "master" && !publicMode && !document.getElementById("favmed-admin-logins")) {
       const adminButton = document.createElement("a");
       adminButton.id = "favmed-admin-logins";
