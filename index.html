@@ -565,15 +565,47 @@ receptionNavButtons.forEach(button=>button.addEventListener("click",()=>openRece
 $("editPatientSelect").addEventListener("change",()=>{const p=patients.find(x=>String(x.id)===$("editPatientSelect").value);if(p)openPatientEditor(p);});
 $("editExamsModule").addEventListener("toggle",()=>{if(!$("editExamsModule").open)return;const selectedId=$("editPatientSelect").value;const patient=patients.find(x=>String(x.id)===String(selectedId));if(patient)renderEditExamOptions(patient);});
 $("editPatientModule").addEventListener("toggle",()=>{if($("editPatientModule").open){refreshEditPatientOptions();["editRoomsModule","editExamsModule"].forEach(id=>{const section=$(id);if(section)section.open=false;});}});
-$("savePatientEdits").addEventListener("click",async()=>{const p=patients.find(x=>String(x.id)===$("editPatientSelect").value);if(!p){notify("Selecione um paciente para editar.");return;}const editedName=$("editPatientName").value.trim();if(!editedName){notify("Informe o nome do paciente.");$("editPatientName").focus();return;}p.name=editedName.toLocaleUpperCase("pt-BR");const editFile=$("editPatientPdf").files&&$("editPatientPdf").files[0];if(editFile){if(!/\.pdf$/i.test(editFile.name)||(editFile.type&&editFile.type!=="application/pdf")||editFile.size>10*1024*1024){notify("Anexe um PDF válido de até 10 MB.");return;}try{
- if(window.FAVMED_CLOUD&&!serverMode) p.document=await window.FAVMED_CLOUD.uploadPatientDocument(String(p.id),editFile);
- else {
-  const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=()=>reject(new Error("Não foi possível ler o PDF."));reader.readAsDataURL(editFile);});
-  const upload=await fetch("/api/document",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:String(p.id),name:editFile.name,data})});
-  if(!upload.ok)throw new Error("Falha ao salvar o PDF no servidor local.");
-  p.document={name:editFile.name,url:"/documentos/"+encodeURIComponent(p.id)+".pdf"};
- }
-}catch(err){notify(err.message||"Não foi possível salvar o PDF.");return;}}p.cpf=$("editCpf").value.trim();p.birthDate=$("editBirth").value;p.insurance=$("editInsurance").value.trim();p.job=$("editJob").value.trim();const selectedRooms=Array.from($("editRooms").selectedOptions).map(o=>o.value);if(!selectedRooms.length){notify("Selecione pelo menos uma sala.");return;}const oldStates=p.serviceStates||{},nextServices=selectedRooms.map(serviceForRoom).filter(Boolean);p.rooms=selectedRooms;p.room=selectedRooms[0];p.services=nextServices;p.service=nextServices.join(", ");p.serviceStates=Object.fromEntries(nextServices.map(s=>[s,oldStates[s]||{status:"Aguardando",updatedAt:Date.now()}]));p.asoPending=$("editAsoPending").checked;p.examsByRoom=p.examsByRoom||{};const selectedExamsByRoom=Object.fromEntries(["Sala 1","Sala 2","Sala 3","Sala 4"].map(room=>[room,Array.from(document.querySelectorAll('input[name="editExamChoice"][data-room="'+room+'"]:checked')).map(x=>x.value)]));p.examsByRoom=selectedExamsByRoom;for(const room of ["Sala 1","Sala 2","Sala 3","Sala 4"]){if(selectedExamsByRoom[room].length&&!selectedRooms.includes(room))selectedRooms.push(room);}p.rooms=selectedRooms;p.room=selectedRooms[0];p.services=selectedRooms.map(serviceForRoom).filter(Boolean);p.service=p.services.join(", ");p.serviceStates=Object.fromEntries(p.services.map(s=>[s,oldStates[s]||{status:"Aguardando",updatedAt:Date.now()}]));save();render();refreshEditPatientOptions(p.id);notify("Dados do paciente atualizados e exames adicionados.");});
+$("savePatientEdits").addEventListener("click",async()=>{
+ const button=$("savePatientEdits");
+ if(button.disabled)return;
+ button.disabled=true;
+ const patientIndex=patients.findIndex(x=>String(x.id)===$("editPatientSelect").value);
+ if(patientIndex<0){notify("Selecione um paciente para editar.");button.disabled=false;return;}
+ const original=patients[patientIndex];
+ const p=JSON.parse(JSON.stringify(original));
+ try{
+  const editedName=$("editPatientName").value.trim();
+  if(!editedName){notify("Informe o nome do paciente.");$("editPatientName").focus();return;}
+  const selectedRooms=Array.from($("editRooms").selectedOptions).map(o=>o.value);
+  if(!selectedRooms.length){notify("Selecione pelo menos uma sala.");return;}
+  const selectedExamsByRoom=Object.fromEntries(["Sala 1","Sala 2","Sala 3","Sala 4"].map(room=>[room,Array.from(document.querySelectorAll('input[name="editExamChoice"][data-room="'+room+'"]:checked')).map(x=>x.value)]));
+  for(const room of ["Sala 1","Sala 2","Sala 3","Sala 4"]){if(selectedExamsByRoom[room].length&&!selectedRooms.includes(room))selectedRooms.push(room);}
+  const editFile=$("editPatientPdf").files&&$("editPatientPdf").files[0];
+  if(editFile){
+   if(!editFile.name.toLowerCase().endsWith(".pdf")||(editFile.type&&editFile.type!=="application/pdf")||editFile.size>10*1024*1024){notify("Anexe um PDF válido de até 10 MB.");return;}
+   if(window.FAVMED_CLOUD&&!serverMode)p.document=await window.FAVMED_CLOUD.uploadPatientDocument(String(p.id),editFile);
+   else{
+    const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=()=>reject(new Error("Não foi possível ler o PDF."));reader.readAsDataURL(editFile);});
+    const upload=await fetch("/api/document",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:String(p.id),name:editFile.name,data})});
+    if(!upload.ok)throw new Error("Falha ao salvar o PDF no servidor local.");
+    p.document={name:editFile.name,url:"/documentos/"+encodeURIComponent(p.id)+".pdf"};
+   }
+  }
+  p.name=editedName.toLocaleUpperCase("pt-BR");
+  p.cpf=$("editCpf").value.trim();p.birthDate=$("editBirth").value;p.insurance=$("editInsurance").value.trim();p.job=$("editJob").value.trim();
+  const oldStates=p.serviceStates||{};
+  p.rooms=selectedRooms;p.room=selectedRooms[0];p.services=selectedRooms.map(serviceForRoom).filter(Boolean);p.service=p.services.join(", ");
+  p.serviceStates=Object.fromEntries(p.services.map(service=>[service,oldStates[service]||{status:"Aguardando",updatedAt:Date.now()}]));
+  p.asoPending=$("editAsoPending").checked;p.examsByRoom=selectedExamsByRoom;
+  patients[patientIndex]=p;
+  const persisted=await save();
+  if(!persisted){if(patients[patientIndex]===p)patients[patientIndex]=original;render();return;}
+  render();refreshEditPatientOptions(p.id);notify("Dados do paciente salvos com sucesso.");
+ }catch(err){
+  if(patients[patientIndex]===p)patients[patientIndex]=original;
+  render();notify(err&&err.message?err.message:"Não foi possível salvar as alterações.");
+ }finally{button.disabled=false;}
+});;
 function requestDeletePassword(){return new Promise(resolve=>{const overlay=document.createElement("div");overlay.style.cssText="position:fixed;inset:0;z-index:10000;background:#10232dcc;display:grid;place-items:center;padding:18px";const box=document.createElement("form");box.style.cssText="background:#fff;padding:22px;border-radius:14px;width:min(360px,100%);box-shadow:0 12px 45px #0004";box.innerHTML='<h3 style="margin:0 0 8px">Autorização para excluir</h3><p style="margin:0 0 12px;color:#637984;font-size:13px">Digite a senha de autorização.</p><input type="password" autocomplete="off" required aria-label="Senha de autorização" style="width:100%;padding:12px;border:1px solid #cbd9df;border-radius:9px;margin-bottom:14px"><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn ghost" data-cancel>Cancelar</button><button class="btn primary" type="submit">Autorizar</button></div>';document.body.appendChild(overlay);overlay.appendChild(box);const input=box.querySelector("input");const close=value=>{overlay.remove();resolve(value);};box.querySelector("[data-cancel]").addEventListener("click",()=>close(null));box.addEventListener("submit",e=>{e.preventDefault();close(input.value);});overlay.addEventListener("click",e=>{if(e.target===overlay)close(null);});input.focus();});}
 $("patientList").addEventListener("click",e=>{const b=e.target.closest("button[data-action]");if(!b)return;const p=patients.find(x=>String(x.id)===String(b.dataset.id));if(!p)return;switch(b.dataset.action){
 case"restore":p.status="Aguardando";p.attendedAt=null;p.exitTime="";workItemsOf(p).forEach(s=>{p.serviceStates[s]={status:"Aguardando",updatedAt:Date.now()};});save();render();break;case"receptioncall":{const destination=b.dataset.destination;if(destination!=="Recepção")break;if(p.receptionCall&&p.receptionCall.status==="Chamado"&&/^Recepção(?: [123])?$/.test(p.receptionCall.service||"")){p.receptionCall=null;save();render();renderPublic();notify("Chamada da recepção interrompida.");break;}p.receptionCall={status:"Chamado",service:"Recepção",callLabel:"Recepção",updatedAt:Date.now()};save();render();renderPublic();notify("Chamada enviada para todas as telas da recepção.");break;}case"receptionclear":{p.receptionCall=null;save();render();renderPublic();notify("Chamada da recepção removida da tela.");break;}
