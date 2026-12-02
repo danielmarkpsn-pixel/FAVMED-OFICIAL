@@ -115,7 +115,20 @@ form.addEventListener("submit",async event=>{
  }catch(error){showMessage(error.message);}
  finally{createButton.disabled=false;createButton.textContent="Criar login";}
 });
-loadUsers().catch(error=>{usersContainer.textContent="";showMessage(error.message);if(/Master|permiss|autentica|sessão/i.test(error.message))setTimeout(()=>{location.href="/";},3000);});
+(async()=>{
+ try{
+  const {data:{user},error:authError}=await client.auth.getUser();
+  if(authError||!user)throw new Error("Conta não autorizada.");
+  const {data:profile,error:profileError}=await client.from("profiles").select("role,active").eq("id",user.id).maybeSingle();
+  if(profileError||!profile||!profile.active||profile.role!=="master"){
+   document.querySelector("main").innerHTML='<section class="panel" style="text-align:center;margin-top:12vh"><h2>ACESSO RESTRITO</h2><p class="sub">USUÁRIO SEM ACESSO AO MÓDULO</p><a href="/">VOLTAR À RECEPÇÃO</a></section>';
+   return;
+  }
+  loadUsers().catch(error=>{usersContainer.textContent="";showMessage(error.message);});
+ }catch(error){
+  document.querySelector("main").innerHTML='<section class="panel" style="text-align:center;margin-top:12vh"><h2>ACESSO RESTRITO</h2><p class="sub">USUÁRIO SEM ACESSO AO MÓDULO</p><a href="/">VOLTAR À RECEPÇÃO</a></section>';
+ }
+})();
 })();
 </script>
 </body>
