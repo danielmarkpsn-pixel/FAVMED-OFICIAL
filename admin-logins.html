@@ -36,7 +36,7 @@ input, textarea, select { text-transform: none !important; }
 <form id="create-form">
 <div><label for="display-name">Nome do usuário</label><input id="display-name" name="display_name" maxlength="120" required></div>
 <div><label for="email">E-mail</label><input id="email" name="email" type="email" maxlength="254" required></div>
-<div><label for="role">Função</label><select id="role" name="role" required><option value="">Selecione a função</option><option value="recepcao">Recepção</option><option value="profissional">Profissional</option></select></div>
+<div><label for="role">Função</label><select id="role" name="role" required><option value="">Selecione a função</option><option value="recepcao">Recepção</option><option value="profissional">Profissional</option><option value="administrador">Administrador</option></select></div>
 <button class="btn" id="create-button" type="submit">Criar login</button>
 </form>
 <div id="message" role="status" aria-live="polite"></div>
@@ -61,7 +61,7 @@ async function adminCall(body){
  return data;
 }
 function roleLabel(role){
- return role==="recepcao"?"Recepção":role==="profissional"?"Profissional":role==="master"?"Master":role==="sala"?"Sala (legado)":role||"—";
+ return role==="recepcao"?"Recepção":role==="profissional"?"Profissional":role==="administrador"?"Administrador":role==="master"?"Master":role==="sala"?"Sala (legado)":role||"—";
 }
 function renderUsers(users){
  if(!users.length){usersContainer.textContent="Nenhum login cadastrado.";return;}
@@ -79,7 +79,7 @@ function renderUsers(users){
    select.setAttribute("aria-label","Função de "+(user.display_name||"usuário"));
    select.style.cssText="min-width:140px;padding:7px;border:1px solid #cbd9df;border-radius:8px;background:#fff";
    const current=document.createElement("option");current.value=user.role||"";current.textContent=roleLabel(user.role);current.selected=true;select.appendChild(current);
-   ["recepcao","profissional"].filter(value=>value!==user.role).forEach(value=>{
+   ["recepcao","profissional","administrador","sala"].filter(value=>value!==user.role).forEach(value=>{
     const option=document.createElement("option");option.value=value;option.textContent=roleLabel(value);select.appendChild(option);
    });
    const save=document.createElement("button");save.type="button";save.className="btn small";save.textContent="Salvar função";save.style.marginLeft="6px";
@@ -109,7 +109,7 @@ form.addEventListener("submit",async event=>{
  event.preventDefault();createButton.disabled=true;createButton.textContent="Enviando convite…";showMessage("");
  try{
   const selectedRole=form.elements.role.value;
-  if(!["recepcao","profissional"].includes(selectedRole))throw new Error("Selecione Recepção ou Profissional.");
+  if(!["recepcao","profissional","administrador"].includes(selectedRole))throw new Error("Selecione Recepção, Profissional ou Administrador.");
   const data=await adminCall({action:"create_user",display_name:form.elements.display_name.value.trim(),email:form.elements.email.value.trim(),role:selectedRole});
   form.reset();await loadUsers();showMessage("Login criado. Convite enviado para "+data.user.email+".",true);
  }catch(error){showMessage(error.message);}
