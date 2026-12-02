@@ -465,8 +465,8 @@
     },
     async uploadPatientDocument(patientId, file) {
       await authReady;
-      if (!currentProfile || !["master", "recepcao"].includes(currentProfile.role)) {
-        throw new Error("Somente a recepção pode anexar documentos de pacientes.");
+      if (!currentProfile || !["master", "administrador", "recepcao"].includes(currentProfile.role)) {
+        throw new Error("Somente a recepção, o Administrador ou o Master podem anexar documentos de pacientes.");
       }
       if (!file || file.size > 50 * 1024 * 1024 || (file.type && file.type !== "application/pdf")) {
         throw new Error("Anexe um PDF válido de até 50 MB.");
@@ -507,8 +507,8 @@
     },
     async uploadSlideshow(file, onProgress) {
       await authReady;
-      if (!currentProfile || !["master", "recepcao"].includes(currentProfile.role)) {
-        throw new Error("Somente a recepção pode enviar fotos e vídeos para a sala.");
+      if (!currentProfile || !["master", "administrador", "recepcao"].includes(currentProfile.role)) {
+        throw new Error("Somente a recepção, o Administrador ou o Master podem enviar fotos e vídeos para a sala.");
       }
       if (!file || !/^(image|video)\//i.test(file.type) || file.size > 52428800) {
         throw new Error("Envie uma foto ou vídeo de até 50 MB.");
