@@ -173,37 +173,55 @@
     });
   }
 
+  function showModuleDenied() {
+    const existing = document.getElementById("favmed-module-denied");
+    if (existing) existing.remove();
+    const gate = document.createElement("div");
+    gate.id = "favmed-module-denied";
+    gate.className = "favmed-auth-overlay";
+    gate.innerHTML = '<section class="favmed-auth-card" role="alertdialog" aria-modal="true"><h1>ACESSO RESTRITO</h1><p>USUÁRIO SEM ACESSO AO MÓDULO</p><button type="button" class="favmed-auth-submit" id="favmed-denied-close">VOLTAR</button></section>';
+    document.body.appendChild(gate);
+    gate.querySelector("#favmed-denied-close").addEventListener("click", () => gate.remove());
+  }
+
   function addLogoutButton() {
-    if (document.getElementById("favmed-logout")) return;
+    if (document.getElementById("favmed-logout-nav")) return;
     const profile = cloud.profile;
     const financeNav = document.getElementById("favmed-finance-nav");
     if (financeNav) financeNav.hidden = !(profile && !publicMode);
-    if (profile && profile.role === "master" && !publicMode && !document.getElementById("favmed-admin-logins")) {
+    const nav = document.querySelector(".reception-nav");
+    if (nav && !publicMode) {
       const adminButton = document.createElement("a");
       adminButton.id = "favmed-admin-logins";
+      adminButton.className = "reception-nav-btn";
       adminButton.href = "/admin-logins.html";
-      adminButton.textContent = "Administrar logins";
-      adminButton.setAttribute("aria-label", "Abrir administração de logins");
-      adminButton.style.cssText = "position:fixed;right:154px;bottom:18px;z-index:9998;border:0;border-radius:10px;padding:11px 16px;background:#087f8c;color:#fff;text-decoration:none;font:700 13px Segoe UI,Arial,sans-serif;box-shadow:0 4px 16px #0002;cursor:pointer";
-      document.body.appendChild(adminButton);
+      adminButton.innerHTML = '<img class="reception-nav-icon" src="ADMINISTRAR LOGINS.png" alt=""><span>Administrar Logins</span>';
+      adminButton.addEventListener("click", event => {
+        if (!profile || profile.role !== "master") {
+          event.preventDefault();
+          showModuleDenied();
+        }
+      });
+      nav.appendChild(adminButton);
+
+      const logoutButton = document.createElement("button");
+      logoutButton.id = "favmed-logout-nav";
+      logoutButton.className = "reception-nav-btn";
+      logoutButton.type = "button";
+      logoutButton.innerHTML = '<img class="reception-nav-icon" src="SAIR DA CONTA.png" alt=""><span>Sair da Conta</span>';
+      logoutButton.addEventListener("click", async () => {
+        logoutButton.disabled = true;
+        const label = logoutButton.querySelector("span");
+        if (label) label.textContent = "Saindo...";
+        const { error } = await client.auth.signOut();
+        if (error) {
+          logoutButton.disabled = false;
+          if (label) label.textContent = "Sair da Conta";
+          alert("Não foi possível encerrar a sessão: " + (error.message || "tente novamente."));
+        }
+      });
+      nav.appendChild(logoutButton);
     }
-    const button = document.createElement("button");
-    button.id = "favmed-logout";
-    button.type = "button";
-    button.textContent = "Sair da conta";
-    button.setAttribute("aria-label", "Sair da conta");
-    button.style.cssText = "position:fixed;right:18px;bottom:18px;z-index:9998;border:0;border-radius:10px;padding:11px 16px;background:#20313a;color:#fff;font:700 13px Segoe UI,Arial,sans-serif;box-shadow:0 4px 16px #0002;cursor:pointer";
-    button.addEventListener("click", async () => {
-      button.disabled = true;
-      button.textContent = "Saindo...";
-      const { error } = await client.auth.signOut();
-      if (error) {
-        button.disabled = false;
-        button.textContent = "Sair da conta";
-        alert("Não foi possível encerrar a sessão: " + (error.message || "tente novamente."));
-      }
-    });
-    document.body.appendChild(button);
   }
 
   async function validateSession() {
