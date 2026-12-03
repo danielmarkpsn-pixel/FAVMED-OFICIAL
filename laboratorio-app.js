@@ -52,7 +52,7 @@ async function issueExternalAccess(order,patient,container){
  if(order.status!=="released"){err(container,{message:"O acesso externo só pode ser gerado após a liberação de todos os exames."});return;}
  const cpf=(patient?.cpf||"").replace(/\D/g,"");if(cpf.length!==11){err(container,{message:"O cadastro do paciente não possui CPF válido. Atualize o cadastro na Recepção antes de gerar o acesso."});return;}
  const bytes=crypto.getRandomValues(new Uint8Array(18));const code=btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"").toUpperCase();
- try{const {error}=await db.from("lab_result_access").insert({order_id:order.id,access_code_hash:await sha256(code.toLowerCase()),cpf_hash:await sha256(cpf),created_by:currentUser.id});if(error)throw error;
+ try{const {error}=await db.from("lab_result_access").insert({order_id:order.id,access_code_hash:await sha256(code.toLowerCase()),cpf_hash:await sha256(cpf+":"+code.toLowerCase()),created_by:currentUser.id});if(error)throw error;
  const card=node("div",{style:"background:#eaf7f4;border:1px solid #b9dfda;border-radius:9px;padding:12px;margin-top:10px"});
  card.append(node("b",{text:"CÓDIGO DE ACESSO GERADO"}),node("p",{text:code,style:"font-size:19px;font-weight:800;letter-spacing:1px;word-break:break-all;margin:8px 0"}),node("p",{text:"Entregue este código ao paciente. Ele precisará informar também o CPF cadastrado.",style:"font-size:11px"}),button("COPIAR CÓDIGO",()=>navigator.clipboard?.writeText(code).then(()=>{card.append(node("small",{text:"Código copiado."}))}).catch(()=>{}),"btn btn-light"));
  container.append(card);
