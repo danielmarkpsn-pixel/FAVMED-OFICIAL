@@ -85,7 +85,7 @@ function renderPatients(box){
  const status=document.createElement("p");status.className="sub";status.style.margin="14px 0 8px";status.textContent="PESQUISE POR NOME OU CPF. OS DADOS SÃO EXIBIDOS SOMENTE PARA CONSULTA.";panel.append(status);
  const results=document.createElement("div");results.style.cssText="display:grid;gap:9px;width:100%;";panel.append(results);box.append(panel);
  form.addEventListener("submit",async event=>{
-  event.preventDefault();const term=input.value.trim();if(term.length<2){status.textContent="INFORME PELO MENOS 2 CARACTERES PARA PESQUISAR.";return;}const numericOnly=/^[0-9.\\-\\s]+$/.test(term);const searchValue=numericOnly?term.replace(/[^0-9]/g,""):term.replace(/[%_,]/g," ").trim();if(searchValue.length<2){status.textContent="INFORME UM NOME OU CPF VÁLIDO.";return;}
+  event.preventDefault();const term=input.value.trim();if(term.length<2){status.textContent="INFORME PELO MENOS 2 CARACTERES PARA PESQUISAR.";return;}const numericOnly=/^[0-9. -]+$/.test(term);const searchValue=numericOnly?term.replace(/[^0-9]/g,""):term.replace(/[%_,]/g," ").trim();if(searchValue.length<2){status.textContent="INFORME UM NOME OU CPF VÁLIDO.";return;}
   button.disabled=true;button.textContent="Pesquisando…";status.textContent="CONSULTANDO CADASTROS…";results.replaceChildren();
   try{
    let query=client.from("favmed_patient_directory").select("source_queue_id,cpf,full_name,birth_date,insurance,job_title,registered_on").order("registered_on",{ascending:false}).limit(100);
