@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#087f8c">
+<title>FAVMED · LABORATÓRIO</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.81.1/dist/umd/supabase.min.js"></script>
+<style>
+:root{color-scheme:light;--bg:#f2f7f7;--panel:#fff;--line:#dce8e8;--text:#20343a;--muted:#647b80;--teal:#087f8c;--teal2:#0c6871;--soft:#e7f5f3;--red:#b42332;--amber:#946200}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(0deg,#d9f1ed 0%,#edf7f6 34%,#f4f7f8 100%);color:var(--text);font:14px/1.5 "Segoe UI",Arial,sans-serif;text-transform:uppercase}
+button,input,select{font:inherit;text-transform:none}header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px clamp(16px,3vw,34px);background:#ffffffed;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px}.logo{width:44px;height:44px;object-fit:contain}.brand h1{font-size:20px;margin:0}.brand p{font-size:11px;color:var(--muted);margin:2px 0 0;letter-spacing:1px}.header-right{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:12px}
+.btn{border:0;border-radius:9px;padding:10px 14px;font-weight:750;cursor:pointer}.btn-primary{background:var(--teal);color:#fff}.btn-light{background:#e8f0f1;color:#28434a;border:1px solid #d5e2e4}.btn:disabled{opacity:.55;cursor:wait}
+main{max-width:1500px;margin:auto;padding:24px clamp(14px,3vw,32px) 42px}.intro{display:flex;justify-content:space-between;align-items:flex-end;gap:15px;flex-wrap:wrap;margin-bottom:20px}.eyebrow{font-size:10px;letter-spacing:2px;color:var(--teal);font-weight:850}.intro h2{font-size:clamp(24px,3vw,32px);margin:5px 0}.intro p{margin:0;color:var(--muted);font-size:13px}
+.kpis{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-bottom:18px}.kpi,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 5px 18px #143c4409}.kpi{padding:15px 17px}.kpi span{font-size:10px;color:var(--muted);font-weight:750}.kpi strong{display:block;font-size:28px;color:var(--teal);margin-top:5px}
+.workspace{display:grid;grid-template-columns:245px minmax(0,1fr);gap:16px;align-items:start}.sidebar{padding:14px;position:sticky;top:12px}.sidebar h3{font-size:12px;color:var(--muted);margin:4px 8px 12px;letter-spacing:1px}.nav{display:grid;gap:6px}.nav button{width:100%;border:1px solid transparent;background:#f7fafb;color:#345058;border-radius:9px;text-align:left;padding:11px 12px;font-size:12px;font-weight:750;cursor:pointer}.nav button:hover{background:#edf7f6;border-color:#c8e3e0}.nav button.active{background:#e1f2f0;color:#075d65;border-color:#a9d8d3}
+.content{min-width:0}.panel{padding:20px;min-height:360px}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:13px;margin-bottom:16px}.panel-head h3{margin:0;font-size:17px}.panel-head p{margin:4px 0 0;color:var(--muted);font-size:12px}.notice{padding:14px 16px;border:1px solid #b9dfda;background:#f0faf8;border-radius:10px;color:#28565a;font-size:12px;line-height:1.65}.notice strong{display:block;margin-bottom:3px;color:#075e65}.placeholder{display:grid;place-items:center;text-align:center;min-height:220px;border:1px dashed #c9dada;border-radius:12px;padding:25px;color:var(--muted)}.placeholder b{display:block;color:var(--text);font-size:14px;margin-bottom:6px}.placeholder p{max-width:540px;margin:0;font-size:12px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.toolbar input,.toolbar select,.field input,.field select,.field textarea{border:1px solid #cbdcde;border-radius:9px;padding:10px 11px;background:#fff;color:var(--text);width:100%}.toolbar input{max-width:360px}.field{display:grid;gap:6px;margin:12px 0}.field label{font-size:11px;font-weight:750;color:#526a70}.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.hidden{display:none!important}.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#173f43;color:white;padding:11px 16px;border-radius:9px;display:none;z-index:5}.toast.show{display:block}
+#auth{position:fixed;inset:0;background:#eff6f5;display:grid;place-items:center;padding:18px;z-index:10}#auth .auth-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:28px;width:min(420px,100%);box-shadow:0 14px 50px #183b4315}#auth h2{margin:0 0 6px}#auth p{color:var(--muted);font-size:12px}#auth label{display:block;font-size:11px;font-weight:750;margin:14px 0 6px}#auth input{width:100%;padding:11px;border:1px solid #cbdcde;border-radius:9px}#auth .btn{width:100%;margin-top:16px}#auth-message{color:var(--red);font-size:12px;min-height:20px;margin-top:10px}
+@media(max-width:1050px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.workspace{grid-template-columns:210px minmax(0,1fr)}}@media(max-width:720px){.workspace{grid-template-columns:1fr}.sidebar{position:static}.nav{grid-template-columns:repeat(2,minmax(0,1fr))}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:1fr}}@media(max-width:420px){.nav{grid-template-columns:1fr}.kpi{padding:12px}.kpi strong{font-size:23px}}
+</style>
+</head>
+<body>
+<div id="auth">
+ <section class="auth-card">
+  <img src="/logo-favmed.png" alt="FAVMED" class="logo">
+  <h2>Laboratório FAVMED</h2><p>Acesso exclusivo para Master, Administrador e equipe do Laboratório.</p>
+  <form id="login-form"><label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="username" required><label for="password">Senha</label><input id="password" name="password" type="password" autocomplete="current-password" required><button class="btn btn-primary" id="login-button">Entrar</button><div id="auth-message" role="alert"></div></form>
+ </section>
+</div>
+<header>
+ <div class="brand"><img src="/logo-favmed.png" alt="" class="logo"><div><h1>FAVMED · LABORATÓRIO</h1><p>GESTÃO LABORATORIAL INDEPENDENTE</p></div></div>
+ <div class="header-right"><span id="profile-name">SESSÃO PROTEGIDA</span><button class="btn btn-light" id="logout">SAIR</button></div>
+</header>
+<main>
+ <section class="intro"><div><div class="eyebrow">MÓDULO OPERACIONAL</div><h2>Laboratório</h2><p>Solicitações, amostras, processamento e liberação de resultados.</p></div><div class="eyebrow">AMBIENTE DE PREVIEW</div></section>
+ <section class="kpis">
+  <article class="kpi"><span>SOLICITAÇÕES HOJE</span><strong>—</strong></article>
+  <article class="kpi"><span>COLETAS PENDENTES</span><strong>—</strong></article>
+  <article class="kpi"><span>EM PROCESSAMENTO</span><strong>—</strong></article>
+  <article class="kpi"><span>AGUARDANDO VALIDAÇÃO</span><strong>—</strong></article>
+  <article class="kpi"><span>RESULTADOS LIBERADOS</span><strong>—</strong></article>
+ </section>
+ <section class="workspace">
+  <aside class="panel sidebar"><h3>MENU DO LABORATÓRIO</h3><nav class="nav" id="lab-nav">
+   <button class="active" data-view="inicio">PAINEL INICIAL</button><button data-view="pacientes">PACIENTES</button><button data-view="solicitacoes">SOLICITAÇÕES</button><button data-view="exames">CADASTRO DE EXAMES</button><button data-view="coletas">COLETAS E AMOSTRAS</button><button data-view="setores">SETORES E PROCESSAMENTO</button><button data-view="resultados">RESULTADOS E LAUDOS</button><button data-view="historico">HISTÓRICO DO PACIENTE</button><button data-view="consulta">CONSULTA DE RESULTADOS</button><button data-view="equipe">EQUIPE E RESPONSÁVEIS</button>
+  </nav></aside>
+  <section class="content"><article class="panel">
+   <div class="panel-head"><div><h3 id="view-title">PAINEL INICIAL</h3><p id="view-subtitle">VISÃO GERAL DA OPERAÇÃO LABORATORIAL</p></div></div>
+   <div id="view-content"><div class="notice"><strong>ESTRUTURA INICIAL DO LABORATÓRIO</strong>ESTA É A PRIMEIRA ETAPA DO PREVIEW. O MÓDULO JÁ POSSUI ÁREA PRÓPRIA E CONTROLE DE SESSÃO, MAS AINDA NÃO CONSULTA NEM GRAVA DADOS. A INTEGRAÇÃO SERÁ LIBERADA APÓS A ESTRUTURA DE PACIENTES E AS PERMISSÕES SEREM PREPARADAS COM SEGURANÇA.</div><div class="placeholder" style="margin-top:14px"><div><b>AMBIENTE PREPARADO PARA VALIDAÇÃO VISUAL</b><p>O FLUXO DA RECEPÇÃO E A FILA DE ATENDIMENTO NÃO SÃO ALTERADOS POR ESTE MÓDULO.</p></div></div></div>
+  </article></section>
+ </section>
+ <p style="font-size:10px;color:#71868a;margin:14px 4px">FAVMED · MÓDULO LABORATÓRIO · PREVIEW · DADOS OPERACIONAIS AINDA NÃO CONECTADOS</p>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+(() => {
+"use strict";
+const URL="https://qzjkoyqmjueosevzhxqa.supabase.co";
+const KEY="sb_publishable_jtcdZj5GJlxsbjUzKlLoFQ_u2IqjtuS";
+const client=window.supabase.createClient(URL,KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
+const auth=document.getElementById("auth"),message=document.getElementById("auth-message"),form=document.getElementById("login-form");
+const views={
+ inicio:["PAINEL INICIAL","VISÃO GERAL DA OPERAÇÃO LABORATORIAL","ESTA É A PRIMEIRA ETAPA DO PREVIEW. OS INDICADORES SERÃO ALIMENTADOS QUANDO A CAMADA DE DADOS DO LABORATÓRIO ESTIVER VALIDADA."],
+ pacientes:["PACIENTES","LOCALIZAÇÃO DE PACIENTES CADASTRADOS NA RECEPÇÃO","O LABORATÓRIO TERÁ ACESSO DE CONSULTA AOS PACIENTES DA RECEPÇÃO, SEM PODER ALTERAR OU EXCLUIR O CADASTRO ORIGINAL. A FONTE SEGURA DE PACIENTES SERÁ DEFINIDA ANTES DA INTEGRAÇÃO."],
+ solicitacoes:["SOLICITAÇÕES","PEDIDOS E ACOMPANHAMENTO DE EXAMES","ÁREA DESTINADA À ABERTURA E AO ACOMPANHAMENTO DE SOLICITAÇÕES EXCLUSIVAS DO LABORATÓRIO."],
+ exames:["CADASTRO DE EXAMES","CATÁLOGO E CONFIGURAÇÃO DE EXAMES LABORATORIAIS","ÁREA DESTINADA AO CADASTRO DE EXAMES, PARÂMETROS E INFORMAÇÕES TÉCNICAS."],
+ coletas:["COLETAS E AMOSTRAS","IDENTIFICAÇÃO, ETIQUETAS E RASTREABILIDADE","ÁREA DESTINADA AO REGISTRO DA COLETA, IDENTIFICAÇÃO DAS AMOSTRAS E RASTREABILIDADE."],
+ setores:["SETORES E PROCESSAMENTO","ORGANIZAÇÃO DO FLUXO TÉCNICO","ÁREA DESTINADA À DISTRIBUIÇÃO POR SETORES E AO ACOMPANHAMENTO DO PROCESSAMENTO."],
+ resultados:["RESULTADOS E LAUDOS","LANÇAMENTO, VALIDAÇÃO E LIBERAÇÃO","ÁREA DESTINADA AO LANÇAMENTO DE RESULTADOS, VALIDAÇÃO RESPONSÁVEL E EMISSÃO DE LAUDOS."],
+ historico:["HISTÓRICO DO PACIENTE","CONSULTA DO HISTÓRICO LABORATORIAL","ÁREA DESTINADA À CONSULTA DO HISTÓRICO DE SOLICITAÇÕES E RESULTADOS DO PACIENTE."],
+ consulta:["CONSULTA DE RESULTADOS","PORTAL EXTERNO COM CÓDIGO DE ACESSO E CPF","A CONSULTA EXTERNA EXIBIRÁ SOMENTE RESULTADOS LIBERADOS E VINCULADOS AO PACIENTE VALIDADO."],
+ equipe:["EQUIPE E RESPONSÁVEIS","CONTROLE DE USUÁRIOS E RESPONSABILIDADES","ÁREA DESTINADA À IDENTIFICAÇÃO DOS RESPONSÁVEIS TÉCNICOS E DOS USUÁRIOS DO LABORATÓRIO."]
+};
+function renderView(key){const v=views[key]||views.inicio;document.getElementById("view-title").textContent=v[0];document.getElementById("view-subtitle").textContent=v[1];const box=document.getElementById("view-content");box.replaceChildren();const note=document.createElement("div");note.className="notice";const strong=document.createElement("strong");strong.textContent="ETAPA DE ESTRUTURAÇÃO";note.append(strong,document.createTextNode(v[2]));box.append(note);const empty=document.createElement("div");empty.className="placeholder";empty.style.marginTop="14px";const inner=document.createElement("div"),b=document.createElement("b"),p=document.createElement("p");b.textContent="INTEGRAÇÃO DE DADOS AINDA NÃO ATIVADA";p.textContent="ESTA TELA ESTÁ NO PREVIEW. NENHUM DADO DE PACIENTE OU RESULTADO É ALTERADO NESTA ETAPA.";inner.append(b,p);empty.append(inner);box.append(empty);}
+document.getElementById("lab-nav").addEventListener("click",e=>{const b=e.target.closest("button[data-view]");if(!b)return;document.querySelectorAll("#lab-nav button").forEach(x=>x.classList.toggle("active",x===b));renderView(b.dataset.view);});
+async function validate(){const {data:{user},error}=await client.auth.getUser();if(error||!user){auth.classList.remove("hidden");return false;}const {data:profile,error:profileError}=await client.from("profiles").select("display_name,role,active").eq("id",user.id).maybeSingle();if(profileError||!profile||!profile.active){await client.auth.signOut();auth.classList.remove("hidden");message.textContent="CONTA SEM PERFIL ATIVO.";return false;}if(!["master","administrador","laboratorio"].includes(profile.role)){auth.classList.remove("hidden");message.textContent="ACESSO RESTRITO. ESTA CONTA NÃO POSSUI PERMISSÃO PARA O LABORATÓRIO.";return false;}document.getElementById("profile-name").textContent=(profile.display_name||"USUÁRIO")+" · "+profile.role.toUpperCase();auth.classList.add("hidden");return true;}
+form.addEventListener("submit",async e=>{e.preventDefault();const btn=document.getElementById("login-button");btn.disabled=true;message.textContent="";try{const {error}=await client.auth.signInWithPassword({email:form.elements.email.value.trim(),password:form.elements.password.value});if(error)throw error;await validate();}catch(err){message.textContent=err.message||"NÃO FOI POSSÍVEL ENTRAR.";}finally{btn.disabled=false;}});
+document.getElementById("logout").addEventListener("click",async()=>{const {error}=await client.auth.signOut();if(error){document.getElementById("toast").textContent="NÃO FOI POSSÍVEL ENCERRAR A SESSÃO.";document.getElementById("toast").classList.add("show");return;}location.reload();});
+client.auth.onAuthStateChange((event)=>{if(event==="SIGNED_OUT")location.reload();});
+validate().catch(()=>{auth.classList.remove("hidden");message.textContent="NÃO FOI POSSÍVEL VALIDAR A SESSÃO.";});
+})();
+</script>
+</body>
+</html>
