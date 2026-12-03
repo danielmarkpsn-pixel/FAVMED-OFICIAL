@@ -253,7 +253,8 @@
       showAccessMessage("Abra esta tela pelo botão disponível na recepção. Esta conta não tem permissão para exibir as chamadas.");
       return false;
     }
-    if (profile.role === "laboratorio") {
+    const requestedReceptionReturn = new URLSearchParams(location.search).get("retorno") === "recepcao";
+    if (profile.role === "laboratorio" && !requestedReceptionReturn) {
       location.replace("/laboratorio.html");
       return true;
     }
