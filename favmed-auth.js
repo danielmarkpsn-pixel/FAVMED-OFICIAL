@@ -191,6 +191,14 @@
     if (financeNav) financeNav.hidden = !(profile && !publicMode);
     const nav = document.querySelector(".reception-nav");
     if (nav && !publicMode) {
+      if (profile && ["master", "administrador", "laboratorio"].includes(profile.role)) {
+        const labButton = document.createElement("a");
+        labButton.id = "favmed-laboratorio-nav";
+        labButton.className = "reception-nav-btn";
+        labButton.href = "/laboratorio.html";
+        labButton.innerHTML = "<span>Laboratório</span>";
+        nav.appendChild(labButton);
+      }
       const adminButton = document.createElement("a");
       adminButton.id = "favmed-admin-logins";
       adminButton.className = "reception-nav-btn";
@@ -244,6 +252,10 @@
     if (publicMode && !["master", "recepcao"].includes(profile.role)) {
       showAccessMessage("Abra esta tela pelo botão disponível na recepção. Esta conta não tem permissão para exibir as chamadas.");
       return false;
+    }
+    if (profile.role === "laboratorio") {
+      location.replace("/laboratorio.html");
+      return true;
     }
     if (overlay) {
       overlay.remove();
