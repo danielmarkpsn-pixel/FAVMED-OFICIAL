@@ -2,8 +2,9 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 // Invitations may return only to these exact application origins; arbitrary request origins are rejected.
 const productionAppUrl = "https://favmed.vercel.app";
-const previewAppUrl = "https://favmed-local-parity-preview-git-migration-fav-1107df-dan-markys.vercel.app";
-const allowedOrigins = new Set([productionAppUrl, previewAppUrl]);
+const previewAppUrl = "https://favmed-imawcsgj1-dan-markys.vercel.app";
+const previewAliasUrl = "https://favmed-git-feature-laboratorio-preview-dan-markys.vercel.app";
+const allowedOrigins = new Set([productionAppUrl, previewAppUrl, previewAliasUrl]);
 function corsHeaders(origin = productionAppUrl) {
   return {
     "Access-Control-Allow-Origin": allowedOrigins.has(origin) ? origin : productionAppUrl,
@@ -13,7 +14,7 @@ function corsHeaders(origin = productionAppUrl) {
   };
 }
 
-const allowedRoles = new Set(["recepcao", "profissional", "sala"]);
+const allowedRoles = new Set(["recepcao", "profissional", "sala", "administrador", "laboratorio"]);
 
 function json(body: unknown, status = 200, origin = productionAppUrl) {
   return new Response(JSON.stringify(body), {
