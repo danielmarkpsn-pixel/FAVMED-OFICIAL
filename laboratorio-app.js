@@ -1,0 +1,124 @@
+(() => {
+"use strict";
+const SUPABASE_URL="https://qzjkoyqmjueosevzhxqa.supabase.co";
+const SUPABASE_KEY="sb_publishable_jtcdZj5GJlxsbjUzKlLoFQ_u2IqjtuS";
+const db=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const $=s=>document.querySelector(s);
+const box=$("#view-content");
+let currentUser=null,currentProfile=null;
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const date=s=>s?new Date(s).toLocaleString("pt-BR"):"—";
+const money=n=>Number(n||0).toLocaleString("pt-BR",{maximumFractionDigits:3});
+function node(tag,attrs={},children=[]){const n=document.createElement(tag);Object.entries(attrs).forEach(([k,v])=>{if(k==="class")n.className=v;else if(k==="text")n.textContent=v;else if(k==="html")n.innerHTML=v;else if(k==="style")n.style.cssText=v;else n.setAttribute(k,v)});(Array.isArray(children)?children:[children]).forEach(c=>{if(c!=null)n.append(c.nodeType?c:document.createTextNode(String(c)))});return n;}
+function button(label,fn,cls="btn btn-primary"){const b=node("button",{type:"button",class:cls,text:label});b.addEventListener("click",fn);return b;}
+function field(label,type="text",placeholder="",name=""){const wrap=node("label",{class:"field"});wrap.append(node("span",{text:label}));const input=node(type==="select"?"select":"input",{name,placeholder});if(type!=="select")input.type=type;wrap.append(input);return [wrap,input];}
+function setView(title,subtitle){$("#view-title").textContent=title;$("#view-subtitle").textContent=subtitle;box.replaceChildren();}
+function notice(text){return node("div",{class:"notice",text});}
+function table(headers,rows){const t=node("table",{style:"width:100%;border-collapse:collapse;font-size:12px;text-align:left"});const th=node("thead"),tr=node("tr");headers.forEach(h=>tr.append(node("th",{text:h,style:"padding:10px;border-bottom:1px solid #dce8e8;color:#526a70"})));th.append(tr);t.append(th);const tb=node("tbody");rows.forEach(row=>{const r=node("tr");row.forEach(cell=>r.append(node("td",{style:"padding:10px;border-bottom:1px solid #edf1f2;vertical-align:top"},cell)));tb.append(r)});t.append(tb);return t;}
+function panel(title,subtitle){const p=node("section",{style:"background:#f8fbfb;border:1px solid #e0ebeb;border-radius:12px;padding:15px;margin:12px 0"});p.append(node("h4",{text:title,style:"margin:0 0 4px;font-size:14px"}),node("p",{text:subtitle,style:"margin:0 0 12px;color:#647b80;font-size:11px"}));return p;}
+async function allowed(){const {data:{user}}=await db.auth.getUser();if(!user)return false;const {data:p,error}=await db.from("profiles").select("id,display_name,role,active").eq("id",user.id).maybeSingle();if(error||!p?.active||!["master","administrador","laboratorio"].includes(p.role))return false;currentUser=user;currentProfile=p;return true;}
+async function rows(q){const {data,error}=await q;if(error)throw error;return data||[];}
+function err(box,e){box.append(node("p",{text:e?.message||"Não foi possível concluir a operação.",style:"color:#b42332;font-size:12px"}));}
+async function dashboard(){
+ setView("PAINEL INICIAL","INDICADORES E PENDÊNCIAS DO LABORATÓRIO");
+ const stats=[["Solicitações hoje","requested"],["Coletas pendentes","awaiting_collection"],["Em processamento","processing"],["Aguardando validação","awaiting_validation"],["Resultados liberados","released"]];
+ const grid=node("div",{style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px"});
+ for(const [label,status] of stats){let count="—";try{const {count:c,error}=await db.from(status==="awaiting_collection"?"lab_specimens":status==="processing"?"lab_order_items":status==="awaiting_validation"?"lab_order_items":status==="released"?"lab_orders":"lab_orders").select("*",{count:"exact",head:true}).eq(status==="awaiting_collection"?"status":"status",status);if(!error)count=String(c??0)}catch{}const card=node("div",{style:"background:#fff;border:1px solid #dce8e8;border-radius:12px;padding:14px"});card.append(node("span",{text:label.toUpperCase(),style:"font-size:10px;color:#647b80;font-weight:700"}),node("strong",{text:count,style:"display:block;font-size:26px;color:#087f8c;margin-top:5px"}));grid.append(card)}
+ box.append(grid,notice("Fluxo protegido: resultados só ficam disponíveis ao paciente após validação técnica e liberação formal."));
+ const recent=panel("ÚLTIMAS SOLICITAÇÕES","ACOMPANHAMENTO DO FLUXO");
+ try{const data=await rows(db.from("lab_orders").select("id,order_number,status,priority,requested_at,patient_source_id,favmed_patient_directory(full_name)").order("created_at",{ascending:false}).limit(8));recent.append(data.length?table(["Nº","PACIENTE","STATUS","PRIORIDADE","DATA"],data.map(o=>[o.order_number,o.favmed_patient_directory?.full_name||"Paciente",o.status,o.priority,date(o.requested_at)])):node("p",{text:"Nenhuma solicitação cadastrada."}));}catch(e){err(recent,e)}
+ box.append(recent);
+}
+async function patientSearch(term){const digits=term.replace(/\D/g,"");let q=db.from("favmed_patient_directory").select("source_queue_id,cpf,full_name,birth_date,insurance,job_title,registered_on").order("registered_on",{ascending:false}).limit(50);q=digits.length>=2&&digits.length>=term.trim().length-2?q.ilike("cpf","%"+digits+"%"):q.ilike("full_name","%"+term.replace(/[%_,]/g," ")+"%");return rows(q);}
+async function patients(){
+ setView("PACIENTES","CONSULTA SOMENTE DE LEITURA DO CADASTRO DA RECEPÇÃO");
+ const p=panel("LOCALIZAR PACIENTE","O CADASTRO ORIGINAL NÃO PODE SER ALTERADO NESTE MÓDULO.");
+ const [w,input]=field("NOME OU CPF","search","Digite o nome ou CPF");const results=node("div");
+ p.append(w,button("PESQUISAR",async()=>{results.replaceChildren();try{const data=await patientSearch(input.value.trim());if(!data.length){results.append(node("p",{text:"Nenhum paciente encontrado."}));return;}results.append(table(["PACIENTE","CPF","NASCIMENTO","CONVÊNIO","CADASTRO"],data.map(x=>[x.full_name,x.cpf||"—",x.birth_date||"—",x.insurance||"—",x.registered_on])))}catch(e){err(results,e)}}),results);box.append(p);
+}
+async function exams(){
+ setView("CADASTRO DE EXAMES","CATÁLOGO, SETORES E PARÂMETROS DE EXAMES");
+ const p=panel("NOVO EXAME","CADASTRO RESTRITO A MASTER E ADMINISTRADOR.");
+ if(["master","administrador"].includes(currentProfile.role)){
+  const [n,name]=field("NOME DO EXAME","text","Ex.: Hemograma");const [c,code]=field("CÓDIGO","text","Código interno");const [s,spec]=field("TIPO DE AMOSTRA","text","Sangue, urina...");const [h,hours]=field("PRAZO ESTIMADO (HORAS)","number","24");hours.value="24";
+  p.append(n,c,s,h,button("CADASTRAR EXAME",async()=>{try{const {error}=await db.from("lab_exams").insert({name:name.value.trim(),code:code.value.trim()||null,specimen_type:spec.value.trim()||null,estimated_hours:Number(hours.value)||24,created_by:currentUser.id});if(error)throw error;await exams()}catch(e){err(p,e)}}));
+ }else p.append(node("p",{text:"Somente Master e Administrador podem cadastrar ou alterar o catálogo."}));
+ const list=panel("EXAMES CADASTRADOS","CATÁLOGO DISPONÍVEL PARA SOLICITAÇÕES");
+ try{const data=await rows(db.from("lab_exams").select("id,code,name,specimen_type,estimated_hours,active,lab_departments(name)").order("name"));list.append(data.length?table(["CÓDIGO","EXAME","AMOSTRA","SETOR","PRAZO","SITUAÇÃO"],data.map(x=>[x.code||"—",x.name,x.specimen_type||"—",x.lab_departments?.name||"—",x.estimated_hours+" h",x.active?"Ativo":"Inativo"])):node("p",{text:"Nenhum exame cadastrado."}));}catch(e){err(list,e)}box.append(p,list);
+}
+async function orders(){
+ setView("SOLICITAÇÕES","ABERTURA DE PEDIDOS E ACOMPANHAMENTO DE EXAMES");
+ const p=panel("NOVA SOLICITAÇÃO","SELECIONE O PACIENTE CADASTRADO NA RECEPÇÃO E OS EXAMES.");
+ const [pw,pi]=field("BUSCAR PACIENTE POR NOME OU CPF","search","Digite ao menos 2 caracteres");const patientSelect=node("select",{style:"width:100%;padding:10px;border:1px solid #cbdcde;border-radius:9px"});patientSelect.append(node("option",{value:"",text:"Selecione o paciente"}));
+ const searchBtn=button("LOCALIZAR",async()=>{patientSelect.replaceChildren(node("option",{value:"",text:"Selecione o paciente"}));try{const data=await patientSearch(pi.value.trim());data.forEach(x=>patientSelect.append(node("option",{value:x.source_queue_id,text:x.full_name+" · CPF "+(x.cpf||"não informado")})));}catch(e){err(p,e)}});
+ const examList=node("div",{style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:7px;margin:10px 0"});
+ let examData=[];try{examData=await rows(db.from("lab_exams").select("id,name,specimen_type").eq("active",true).order("name"));}catch(e){err(p,e)}
+ examData.forEach(x=>{const label=node("label",{style:"display:flex;gap:8px;align-items:center;background:#fff;border:1px solid #dce8e8;border-radius:8px;padding:9px;font-size:12px"});const cb=node("input",{type:"checkbox",value:x.id});label.append(cb,node("span",{text:x.name}));examList.append(label)});
+ const [nw,notes]=field("OBSERVAÇÕES CLÍNICAS","text","Informações relevantes");
+ const [priorityWrap,priority]=field("PRIORIDADE","select");priority.append(node("option",{value:"normal",text:"Normal"}),node("option",{value:"urgent",text:"Urgente"}));
+ p.append(pw,searchBtn,patientSelect,examList,nw,priorityWrap,button("CRIAR SOLICITAÇÃO",async()=>{const selected=[...examList.querySelectorAll("input:checked")].map(x=>x.value);if(!patientSelect.value||!selected.length){err(p,{message:"Selecione o paciente e pelo menos um exame."});return;}try{const {data:o,error}=await db.from("lab_orders").insert({patient_source_id:patientSelect.value,clinical_notes:notes.value,priority:priority.value,created_by:currentUser.id,requested_by:currentUser.id}).select("id").single();if(error)throw error;const {error:ie}=await db.from("lab_order_items").insert(selected.map(id=>({order_id:o.id,exam_id:id})));if(ie)throw ie;await orders();}catch(e){err(p,e)}}));
+ box.append(p);
+ const list=panel("SOLICITAÇÕES REGISTRADAS","PEDIDOS MAIS RECENTES");
+ try{const data=await rows(db.from("lab_orders").select("id,order_number,status,priority,requested_at,patient_source_id,favmed_patient_directory(full_name),lab_order_items(id,status,lab_exams(name))").order("created_at",{ascending:false}).limit(100));list.append(data.length?table(["Nº / PACIENTE","EXAMES","STATUS","DATA"],data.map(o=>[node("div",{},[node("b",{text:"#"+o.order_number}),node("div",{text:o.favmed_patient_directory?.full_name||"Paciente"})]),(o.lab_order_items||[]).map(i=>i.lab_exams?.name).join(", "),o.status, date(o.requested_at)])):node("p",{text:"Nenhuma solicitação cadastrada."}));}catch(e){err(list,e)}box.append(list);
+}
+async function collections(){
+ setView("COLETAS E AMOSTRAS","REGISTRO E RASTREABILIDADE DE AMOSTRAS");
+ const p=panel("ITENS AGUARDANDO COLETA","REGISTRE A IDENTIFICAÇÃO DA AMOSTRA E A COLETA.");
+ try{const items=await rows(db.from("lab_order_items").select("id,status,lab_exams(name,specimen_type),lab_orders(order_number,favmed_patient_directory(full_name)),lab_specimens(id,barcode,status)").in("status",["requested","awaiting_collection","collected"]).order("created_at",{ascending:false}).limit(100));
+ if(!items.length)p.append(node("p",{text:"Nenhum exame aguardando coleta."}));
+ items.forEach(i=>{const row=node("div",{style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid #dce8e8;border-radius:9px;padding:10px;margin:8px 0"});row.append(node("div",{style:"flex:1;min-width:180px"},[node("b",{text:i.lab_orders?.favmed_patient_directory?.full_name||"Paciente"}),node("div",{text:"#"+i.lab_orders?.order_number+" · "+i.lab_exams?.name+" · "+(i.lab_exams?.specimen_type||"Amostra não definida"),style:"font-size:11px;color:#647b80"})]));if(!i.lab_specimens?.length){row.append(button("REGISTRAR COLETA",async()=>{const barcode="FAV-"+Date.now().toString(36).toUpperCase();try{const {error}=await db.from("lab_specimens").insert({order_item_id:i.id,barcode,specimen_type:i.lab_exams?.specimen_type||"Não informado",status:"collected",collected_at:new Date().toISOString(),collected_by:currentUser.id});if(error)throw error;await db.from("lab_order_items").update({status:"collected"}).eq("id",i.id);await collections()}catch(e){err(p,e)}}));}else row.append(node("span",{text:"AMOSTRA "+i.lab_specimens[0].barcode+" · "+i.lab_specimens[0].status,style:"font-size:11px;font-weight:700;color:#087f8c"}));p.append(row)}
+ }catch(e){err(p,e)}box.append(p);
+}
+async function departments(){
+ setView("SETORES E PROCESSAMENTO","SETORES TÉCNICOS E ETAPAS DE PROCESSAMENTO");
+ const p=panel("CADASTRAR SETOR","GESTÃO RESTRITA A MASTER E ADMINISTRADOR.");
+ if(["master","administrador"].includes(currentProfile.role)){const [w,n]=field("NOME DO SETOR","text","Ex.: Hematologia");p.append(w,button("ADICIONAR SETOR",async()=>{try{const {error}=await db.from("lab_departments").insert({name:n.value.trim(),created_by:currentUser.id});if(error)throw error;await departments()}catch(e){err(p,e)}}));}
+ const list=panel("SETORES CADASTRADOS","ORGANIZAÇÃO DA ROTINA LABORATORIAL");
+ try{const data=await rows(db.from("lab_departments").select("id,name,description,active").order("display_order").order("name"));list.append(data.length?table(["SETOR","DESCRIÇÃO","STATUS"],data.map(x=>[x.name,x.description||"—",x.active?"Ativo":"Inativo"])):node("p",{text:"Nenhum setor cadastrado."}));}catch(e){err(list,e)}box.append(p,list);
+ const proc=panel("PROCESSAMENTO","REGISTRE O ANDAMENTO DOS EXAMES COLETADOS.");
+ try{const data=await rows(db.from("lab_order_items").select("id,status,lab_exams(name),lab_orders(order_number,favmed_patient_directory(full_name))").in("status",["collected","processing"]).limit(100));data.forEach(i=>{const row=node("div",{style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:9px;border-bottom:1px solid #e5eeee"});row.append(node("span",{text:"#"+i.lab_orders?.order_number+" · "+i.lab_orders?.favmed_patient_directory?.full_name+" · "+i.lab_exams?.name,style:"flex:1;font-size:12px"}));row.append(button(i.status==="processing"?"FINALIZAR PROCESSAMENTO":"INICIAR PROCESSAMENTO",async()=>{try{const next=i.status==="processing"?"awaiting_validation":"processing";const {error}=await db.from("lab_order_items").update({status:next}).eq("id",i.id);if(error)throw error;await db.from("lab_processing_events").insert({order_item_id:i.id,status:i.status==="processing"?"completed":"in_progress",performed_by:currentUser.id});await departments()}catch(e){err(proc,e)}}));proc.append(row)});if(!data.length)proc.append(node("p",{text:"Não há exames nesta etapa."}));}catch(e){err(proc,e)}box.append(proc);
+}
+async function results(){
+ setView("RESULTADOS E LAUDOS","LANÇAMENTO, VALIDAÇÃO TÉCNICA E LIBERAÇÃO");
+ const tech=!!(await rows(db.from("lab_team_members").select("id").eq("profile_id",currentUser.id).eq("active",true).eq("is_technical_responsible",true).limit(1))).length;
+ const list=panel("EXAMES AGUARDANDO RESULTADO OU VALIDAÇÃO","A LIBERAÇÃO EXIGE RESPONSÁVEL TÉCNICO ATIVO.");
+ try{const items=await rows(db.from("lab_order_items").select("id,status,lab_exams(name),lab_orders(id,order_number,status,favmed_patient_directory(full_name)),lab_results(id,result_text,result_numeric,result_unit,reference_text,abnormal_flag,status,validated_by,released_by)").not("status","eq","cancelled").order("created_at",{ascending:false}).limit(100));
+ items.forEach(i=>{const r=i.lab_results?.[0]||null;const row=node("div",{style:"background:#fff;border:1px solid #dce8e8;border-radius:10px;padding:12px;margin:8px 0"});row.append(node("b",{text:"#"+i.lab_orders?.order_number+" · "+i.lab_orders?.favmed_patient_directory?.full_name+" · "+i.lab_exams?.name}),node("div",{text:"STATUS: "+(r?.status||i.status),style:"font-size:11px;color:#647b80;margin:4px 0 8px"}));
+ if(!r||["draft","entered"].includes(r.status)){const [w,v]=field("RESULTADO","text","Digite o resultado");if(r?.result_text)v.value=r.result_text;const [uw,u]=field("UNIDADE (SE APLICÁVEL)","text","");if(r?.result_unit)u.value=r.result_unit;row.append(w,uw,button("SALVAR RESULTADO",async()=>{try{const payload={order_item_id:i.id,result_text:v.value,result_unit:u.value,status:"entered",entered_by:currentUser.id,entered_at:new Date().toISOString()};const {error}=r?await db.from("lab_results").update(payload).eq("id",r.id):await db.from("lab_results").insert(payload);if(error)throw error;await db.from("lab_order_items").update({status:"awaiting_validation"}).eq("id",i.id);await results()}catch(e){err(row,e)}}));}
+ if(r?.status==="entered"||r?.status==="draft"){if(tech||["master","administrador"].includes(currentProfile.role))row.append(button("VALIDAR TECNICAMENTE",async()=>{try{const {error}=await db.from("lab_results").update({status:"validated",validated_by:currentUser.id,validated_at:new Date().toISOString()}).eq("id",r.id);if(error)throw error;await db.from("lab_order_items").update({status:"validated"}).eq("id",i.id);await results()}catch(e){err(row,e)}}));else row.append(node("small",{text:"AGUARDANDO VALIDAÇÃO DO RESPONSÁVEL TÉCNICO."}));}
+ if(r?.status==="validated"||r?.status==="released"){if(r.status==="validated"&&(tech||["master","administrador"].includes(currentProfile.role)))row.append(button("LIBERAR RESULTADO",async()=>{try{const {error}=await db.from("lab_results").update({status:"released",released_by:currentUser.id,released_at:new Date().toISOString()}).eq("id",r.id);if(error)throw error;await db.from("lab_order_items").update({status:"released"}).eq("id",i.id);const all=await rows(db.from("lab_order_items").select("status").eq("order_id",i.lab_orders.id));if(all.every(x=>x.status==="released"))await db.from("lab_orders").update({status:"released"}).eq("id",i.lab_orders.id);await results()}catch(e){err(row,e)}}));else row.append(node("small",{text:r.status==="released"?"RESULTADO LIBERADO.":"VALIDADO — PRONTO PARA LIBERAÇÃO."}));}
+ list.append(row);
+ });if(!items.length)list.append(node("p",{text:"Nenhum exame registrado."}));
+ }catch(e){err(list,e)}box.append(list);
+}
+async function history(){
+ setView("HISTÓRICO DO PACIENTE","HISTÓRICO DE SOLICITAÇÕES, EXAMES E RESULTADOS");
+ const p=panel("LOCALIZAR HISTÓRICO","PESQUISE PELO NOME OU CPF DO PACIENTE.");
+ const [w,input]=field("NOME OU CPF","search","Nome ou CPF");const out=node("div");
+ p.append(w,button("PESQUISAR HISTÓRICO",async()=>{out.replaceChildren();try{const people=await patientSearch(input.value.trim());if(!people.length){out.append(node("p",{text:"Paciente não encontrado."}));return;}const ids=people.map(x=>x.source_queue_id);const orders=await rows(db.from("lab_orders").select("order_number,status,requested_at,lab_order_items(status,lab_exams(name),lab_results(status,result_text,result_numeric,result_unit,released_at))").in("patient_source_id",ids).order("requested_at",{ascending:false}));out.append(table(["SOLICITAÇÃO","DATA","EXAME","STATUS","RESULTADO"],orders.flatMap(o=>(o.lab_order_items||[]).map(i=>[o.order_number,date(o.requested_at),i.lab_exams?.name,i.status,i.lab_results?.[0]?.status==="released"?(i.lab_results[0].result_text||i.lab_results[0].result_numeric+" "+(i.lab_results[0].result_unit||"")):"Restrito até liberação"]))));}catch(e){err(out,e)}}),out);box.append(p);
+}
+async function consultation(){
+ setView("CONSULTA DE RESULTADOS","ACESSO EXTERNO POR CÓDIGO E CPF");
+ const p=panel("CONSULTAR RESULTADO","SOMENTE RESULTADOS FORMALMENTE LIBERADOS SERÃO EXIBIDOS.");
+ const [cw,code]=field("CÓDIGO DE ACESSO","text","Código recebido pelo paciente");const [pw,cpf]=field("CPF DO PACIENTE","text","Somente números");const out=node("div");
+ p.append(cw,pw,button("CONSULTAR RESULTADOS",async()=>{out.replaceChildren();const {data,error}=await db.rpc("lab_public_result_lookup",{p_access_code:code.value.trim(),p_cpf:cpf.value.replace(/\D/g,"")});if(error||!data?.length){out.append(node("p",{text:"Não foi possível localizar resultados liberados com esses dados.",style:"color:#b42332"}));return;}out.append(table(["PACIENTE","EXAME","RESULTADO","UNIDADE","REFERÊNCIA","SITUAÇÃO","LIBERADO EM"],data.map(x=>[x.patient_name,x.exam_name,x.result_text||x.result_numeric,x.result_unit||"—",x.reference_text||"—",x.abnormal_flag,date(x.released_at)])))}),out);box.append(p);
+}
+async function team(){
+ setView("EQUIPE E RESPONSÁVEIS","USUÁRIOS DO LABORATÓRIO E RESPONSABILIDADE TÉCNICA");
+ const p=panel("VINCULAR PROFISSIONAL","MASTER E ADMINISTRADOR DEFINEM QUEM PODE VALIDAR E LIBERAR.");
+ if(["master","administrador"].includes(currentProfile.role)){
+  const [pw,profile]=field("PERFIL DO SISTEMA","select");try{const people=await rows(db.from("profiles").select("id,display_name,role").eq("active",true).in("role",["laboratorio","administrador","master"]).order("display_name"));people.forEach(x=>profile.append(node("option",{value:x.id,text:x.display_name+" · "+x.role})));}catch(e){err(p,e)}
+  const [tw,title]=field("CARGO / FUNÇÃO","text","Biomédico, técnico...");
+  const [rw,reg]=field("REGISTRO PROFISSIONAL","text","CRBM, CRF...");
+  const [dw,resp]=field("RESPONSÁVEL TÉCNICO","select");resp.append(node("option",{value:"false",text:"Não"}),node("option",{value:"true",text:"Sim"}));
+  p.append(pw,tw,rw,dw,button("SALVAR VÍNCULO",async()=>{try{const {error}=await db.from("lab_team_members").upsert({profile_id:profile.value,professional_title:title.value,registration_number:reg.value,is_technical_responsible:resp.value==="true",active:true,created_by:currentUser.id},{onConflict:"profile_id"});if(error)throw error;await team()}catch(e){err(p,e)}}));
+ }else p.append(node("p",{text:"Somente Master e Administrador podem gerenciar a equipe e os responsáveis técnicos."}));
+ const list=panel("EQUIPE VINCULADA","PERMISSÕES E RESPONSABILIDADES ATIVAS");
+ try{const data=await rows(db.from("lab_team_members").select("professional_title,registration_number,is_technical_responsible,active,profiles(display_name,role)").order("created_at"));list.append(data.length?table(["PROFISSIONAL","PERFIL","REGISTRO","RESPONSABILIDADE","STATUS"],data.map(x=>[x.profiles?.display_name||"—",x.profiles?.role||"—",x.registration_number||"—",x.is_technical_responsible?"Responsável técnico":"Equipe",x.active?"Ativo":"Inativo"])):node("p",{text:"Nenhum profissional vinculado."}));}catch(e){err(list,e)}box.append(p,list);
+}
+const renderers={inicio:dashboard,pacientes,solicitacoes:orders,exames,coletas:collections,setores:departments,resultados,historico:history,consulta:consultation,equipe:team};
+async function render(key){if(!(await allowed()))return;try{await (renderers[key]||dashboard)()}catch(e){setView("ERRO","NÃO FOI POSSÍVEL CARREGAR O MÓDULO");err(box,e)}}
+document.querySelectorAll("#lab-nav button[data-view]").forEach(b=>b.addEventListener("click",()=>render(b.dataset.view)));
+db.auth.onAuthStateChange((event)=>{if(event==="SIGNED_IN"||event==="TOKEN_REFRESHED")setTimeout(()=>render("inicio"),0)});
+allowed().then(ok=>{if(ok)render("inicio")});
+})();
