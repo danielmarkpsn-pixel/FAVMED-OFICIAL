@@ -785,5 +785,29 @@ body{background-color:#f3f7f8!important;background-image:linear-gradient(to top,
   filter:saturate(.78) brightness(.86);
 }
 </style>
+
+<style id="reception-sidebar-visibility-preview">
+/* Menu lateral ampliado para melhorar a leitura e o acesso */
+.reception-layout:not(.panel-open){grid-template-columns:minmax(290px,320px) minmax(0,1fr)!important}
+.reception-layout.panel-open{grid-template-columns:minmax(280px,310px) minmax(0,1fr)!important}
+.reception-sidebar{padding:19px!important}
+.reception-sidebar h3{font-size:17px!important;margin-bottom:7px!important}
+.reception-sidebar .sub,.reception-sidebar p{font-size:12px!important;line-height:1.5!important}
+.reception-nav{gap:9px!important;margin:14px 0 18px!important}
+.reception-nav-btn{gap:10px!important;padding:10px 12px!important;min-height:48px!important;max-height:none!important;font-size:13px!important;line-height:1.3!important}
+.reception-nav-btn .reception-nav-icon{width:26px!important;height:26px!important;max-width:26px!important;max-height:26px!important;flex:0 0 26px!important}
+.reception-nav-btn span{font-size:13px!important;line-height:1.3!important}
+@media(max-width:1000px) and (min-width:761px){
+ .reception-layout:not(.panel-open),.reception-layout.panel-open{grid-template-columns:minmax(260px,280px) minmax(0,1fr)!important}
+ .reception-sidebar{padding:16px!important}
+}
+@media(max-width:760px){
+ .reception-layout:not(.panel-open),.reception-layout.panel-open{grid-template-columns:1fr!important}
+ .reception-sidebar{padding:16px!important}
+ .reception-nav{gap:8px!important}
+ .reception-nav-btn{min-height:46px!important;padding:9px 10px!important}
+ .reception-nav-btn .reception-nav-icon{width:23px!important;height:23px!important;max-width:23px!important;max-height:23px!important;flex-basis:23px!important}
+}
+</style>
 </body>
 </html>
