@@ -88,12 +88,13 @@ function renderPatients(box){
   event.preventDefault();const term=input.value.trim();if(term.length<2){status.textContent="INFORME PELO MENOS 2 CARACTERES PARA PESQUISAR.";return;}
   button.disabled=true;button.textContent="Pesquisando…";status.textContent="CONSULTANDO CADASTROS…";results.replaceChildren();
   try{
-   const numericOnly=/^[0-9.\-\s]+$/.test(term);let query=client.from("favmed_patient_directory").select("source_queue_id,cpf,full_name,birth_date,insurance,job_title,registered_on").order("full_name",{ascending:true}).limit(50);
-   query=numericOnly?query.ilike("cpf","%"+term.replace(/[^0-9]/g,"")+"%"):query.ilike("full_name","%"+term.replace(/[%_,]/g," ").trim()+"%");
+   let query=client.from("favmed_patient_directory").select("source_queue_id,cpf,full_name,birth_date,insurance,job_title,registered_on").order("registered_on",{ascending:false}).limit(100);
+   query=numericOnly?query.ilike("cpf","%"+searchValue+"%"):query.ilike("full_name","%"+searchValue+"%");
    const {data,error}=await query;if(error)throw error;
    if(!data||!data.length){status.textContent="NENHUM PACIENTE ENCONTRADO.";return;}
-   status.textContent=data.length+" REGISTRO(S) ENCONTRADO(S). EXIBINDO ATÉ 50.";
-   data.forEach(patient=>{
+   const unique=new Map();data.forEach(patient=>{const key=patient.cpf||patient.source_queue_id;if(!unique.has(key))unique.set(key,patient);});const patients=Array.from(unique.values()).sort((a,b)=>(a.full_name||"").localeCompare(b.full_name||"","pt-BR")).slice(0,50);
+   status.textContent=patients.length+" PACIENTE(S) ENCONTRADO(S). EXIBINDO ATÉ 50, SEM REPETIR CPF.";
+   patients.forEach(patient=>{
     const card=document.createElement("article");card.style.cssText="background:#fff;border:1px solid #dce5e9;border-radius:10px;padding:13px;text-align:left;";
     const name=document.createElement("strong");name.textContent=patient.full_name||"Paciente";name.style.cssText="display:block;font-size:15px;margin-bottom:7px;";
     const details=document.createElement("div");details.style.cssText="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 12px;font-size:12px;color:#526872;";
