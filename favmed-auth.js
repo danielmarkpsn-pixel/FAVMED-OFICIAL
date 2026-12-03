@@ -196,7 +196,7 @@
         labButton.id = "favmed-laboratorio-nav";
         labButton.className = "reception-nav-btn";
         labButton.href = "/laboratorio.html";
-        labButton.innerHTML = "<span>Laboratório</span>";
+        labButton.innerHTML = '<img class="reception-nav-icon" src="LABORATÓRIO.png" alt="" loading="eager" decoding="async" fetchpriority="high"><span>Laboratório</span>';
         nav.appendChild(labButton);
       }
       const adminButton = document.createElement("a");
