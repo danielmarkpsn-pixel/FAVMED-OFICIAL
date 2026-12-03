@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#087f8c"><title>FAVMED · Consulta de Resultados</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.81.1/dist/umd/supabase.min.js"></script>
+<style>
+:root{--teal:#087f8c;--ink:#20343a;--muted:#647b80;--line:#dce8e8}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:linear-gradient(0deg,#d9f1ed,#f3f7f8 72%);font:14px/1.5 "Segoe UI",Arial,sans-serif;color:var(--ink)}
+header{padding:20px clamp(16px,4vw,42px);background:#ffffffed;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px}
+header img{width:44px;height:44px;object-fit:contain}header h1{font-size:18px;margin:0}header p{font-size:11px;color:var(--muted);margin:2px 0 0;letter-spacing:1px}
+main{width:min(780px,calc(100% - 28px));margin:36px auto}.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:clamp(18px,4vw,30px);box-shadow:0 12px 35px #143c4410}
+h2{margin:0 0 6px;font-size:24px}p{color:var(--muted);font-size:12px}.field{display:grid;gap:6px;margin:14px 0}.field label{font-size:11px;font-weight:750;color:#526a70}.field input{width:100%;padding:12px;border:1px solid #cbdcde;border-radius:9px;font:inherit}
+button{border:0;border-radius:9px;padding:12px 18px;background:var(--teal);color:#fff;font-weight:750;cursor:pointer}button:disabled{opacity:.6}
+#message{min-height:20px;font-size:12px;color:#b42332;margin-top:10px}
+.result{border:1px solid var(--line);border-radius:10px;padding:14px;margin-top:12px;background:#fbfdfd}.result h3{font-size:14px;margin:0 0 10px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.item small{display:block;color:var(--muted);font-size:10px}.item strong{display:block;font-size:13px;overflow-wrap:anywhere}
+footer{text-align:center;color:var(--muted);font-size:10px;padding:18px}
+</style></head>
+<body>
+<header><img src="/logo-favmed.png" alt="FAVMED"><div><h1>FAVMED · RESULTADOS LABORATORIAIS</h1><p>CONSULTA SEGURA DE RESULTADOS LIBERADOS</p></div></header>
+<main><section class="card">
+<h2>Consultar resultados</h2>
+<p>Informe o código de acesso fornecido pelo Laboratório e o CPF do paciente. Somente exames validados e liberados pelo responsável técnico serão exibidos.</p>
+<form id="lookup">
+<div class="field"><label for="code">CÓDIGO DE ACESSO</label><input id="code" autocomplete="off" required maxlength="64" placeholder="Digite o código recebido"></div>
+<div class="field"><label for="cpf">CPF DO PACIENTE</label><input id="cpf" inputmode="numeric" autocomplete="off" required maxlength="14" placeholder="000.000.000-00"></div>
+<button id="submit" type="submit">CONSULTAR RESULTADOS</button>
+</form><div id="message" role="status"></div><div id="results"></div>
+</section></main><footer>FAVMED · CONSULTA EXTERNA · RESULTADOS DISPONÍVEIS SOMENTE APÓS LIBERAÇÃO TÉCNICA</footer>
+<script>
+(()=>{"use strict";
+const client=window.supabase.createClient("https://qzjkoyqmjueosevzhxqa.supabase.co","sb_publishable_jtcdZj5GJlxsbjUzKlLoFQ_u2IqjtuS");
+const form=document.getElementById("lookup"),code=document.getElementById("code"),cpf=document.getElementById("cpf"),button=document.getElementById("submit"),message=document.getElementById("message"),results=document.getElementById("results");
+form.addEventListener("submit",async e=>{e.preventDefault();results.replaceChildren();message.textContent="CONSULTANDO...";button.disabled=true;
+try{const {data,error}=await client.rpc("lab_public_result_lookup",{p_access_code:code.value.trim(),p_cpf:cpf.value.replace(/\D/g,"")});if(error)throw error;if(!data?.length){message.textContent="Não encontramos resultados liberados com esses dados. Confira o código e o CPF ou entre em contato com o Laboratório.";return;}
+message.textContent=data.length+" resultado(s) liberado(s).";
+data.forEach(r=>{const card=document.createElement("article");card.className="result";const h=document.createElement("h3");h.textContent=r.exam_name;card.append(h);const grid=document.createElement("div");grid.className="grid";
+[["Paciente",r.patient_name],["Solicitação","#"+r.order_number],["Resultado",r.result_text??r.result_numeric??"—"],["Unidade",r.result_unit||"—"],["Referência",r.reference_text||"—"],["Classificação",r.abnormal_flag||"—"],["Liberado em",r.released_at?new Date(r.released_at).toLocaleString("pt-BR"):"—"]].forEach(([label,value])=>{const item=document.createElement("div");item.className="item";const small=document.createElement("small");small.textContent=label;const strong=document.createElement("strong");strong.textContent=String(value);item.append(small,strong);grid.append(item)});card.append(grid);results.append(card)});
+}catch(err){message.textContent="Não foi possível consultar agora. Tente novamente mais tarde.";}finally{button.disabled=false;}
+});
+})();
+</script></body></html>
