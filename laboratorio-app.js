@@ -47,6 +47,17 @@ async function exams(){
  const list=panel("EXAMES CADASTRADOS","CATÁLOGO DISPONÍVEL PARA SOLICITAÇÕES");
  try{const data=await rows(db.from("lab_exams").select("id,code,name,specimen_type,estimated_hours,active,lab_departments(name)").order("name"));list.append(data.length?table(["CÓDIGO","EXAME","AMOSTRA","SETOR","PRAZO","SITUAÇÃO"],data.map(x=>[x.code||"—",x.name,x.specimen_type||"—",x.lab_departments?.name||"—",x.estimated_hours+" h",x.active?"Ativo":"Inativo"])):node("p",{text:"Nenhum exame cadastrado."}));}catch(e){err(list,e)}box.append(p,list);
 }
+async function sha256(value){const bytes=new TextEncoder().encode(value);const hash=await crypto.subtle.digest("SHA-256",bytes);return [...new Uint8Array(hash)].map(x=>x.toString(16).padStart(2,"0")).join("");}
+async function issueExternalAccess(order,patient,container){
+ if(order.status!=="released"){err(container,{message:"O acesso externo só pode ser gerado após a liberação de todos os exames."});return;}
+ const cpf=(patient?.cpf||"").replace(/\\D/g,"");if(cpf.length!==11){err(container,{message:"O cadastro do paciente não possui CPF válido. Atualize o cadastro na Recepção antes de gerar o acesso."});return;}
+ const bytes=crypto.getRandomValues(new Uint8Array(18));const code=btoa(String.fromCharCode(...bytes)).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"").toUpperCase();
+ try{const {error}=await db.from("lab_result_access").insert({order_id:order.id,access_code_hash:await sha256(code.toLowerCase()),cpf_hash:await sha256(cpf),created_by:currentUser.id});if(error)throw error;
+ const card=node("div",{style:"background:#eaf7f4;border:1px solid #b9dfda;border-radius:9px;padding:12px;margin-top:10px"});
+ card.append(node("b",{text:"CÓDIGO DE ACESSO GERADO"}),node("p",{text:code,style:"font-size:19px;font-weight:800;letter-spacing:1px;word-break:break-all;margin:8px 0"}),node("p",{text:"Entregue este código ao paciente. Ele precisará informar também o CPF cadastrado.",style:"font-size:11px"}),button("COPIAR CÓDIGO",()=>navigator.clipboard?.writeText(code).then(()=>{card.append(node("small",{text:"Código copiado."}))}).catch(()=>{}),"btn btn-light"));
+ container.append(card);
+ }catch(e){err(container,e)}
+}
 async function orders(){
  setView("SOLICITAÇÕES","ABERTURA DE PEDIDOS E ACOMPANHAMENTO DE EXAMES");
  const p=panel("NOVA SOLICITAÇÃO","SELECIONE O PACIENTE CADASTRADO NA RECEPÇÃO E OS EXAMES.");
@@ -60,7 +71,7 @@ async function orders(){
  p.append(pw,searchBtn,patientSelect,examList,nw,priorityWrap,button("CRIAR SOLICITAÇÃO",async()=>{const selected=[...examList.querySelectorAll("input:checked")].map(x=>x.value);if(!patientSelect.value||!selected.length){err(p,{message:"Selecione o paciente e pelo menos um exame."});return;}try{const {data:o,error}=await db.from("lab_orders").insert({patient_source_id:patientSelect.value,clinical_notes:notes.value,priority:priority.value,created_by:currentUser.id,requested_by:currentUser.id}).select("id").single();if(error)throw error;const {error:ie}=await db.from("lab_order_items").insert(selected.map(id=>({order_id:o.id,exam_id:id})));if(ie)throw ie;await orders();}catch(e){err(p,e)}}));
  box.append(p);
  const list=panel("SOLICITAÇÕES REGISTRADAS","PEDIDOS MAIS RECENTES");
- try{const data=await rows(db.from("lab_orders").select("id,order_number,status,priority,requested_at,patient_source_id,favmed_patient_directory(full_name),lab_order_items(id,status,lab_exams(name))").order("created_at",{ascending:false}).limit(100));list.append(data.length?table(["Nº / PACIENTE","EXAMES","STATUS","DATA"],data.map(o=>[node("div",{},[node("b",{text:"#"+o.order_number}),node("div",{text:o.favmed_patient_directory?.full_name||"Paciente"})]),(o.lab_order_items||[]).map(i=>i.lab_exams?.name).join(", "),o.status, date(o.requested_at)])):node("p",{text:"Nenhuma solicitação cadastrada."}));}catch(e){err(list,e)}box.append(list);
+ try{const data=await rows(db.from("lab_orders").select("id,order_number,status,priority,requested_at,patient_source_id,favmed_patient_directory(full_name,cpf),lab_order_items(id,status,lab_exams(name))").order("created_at",{ascending:false}).limit(100));list.append(data.length?table(["Nº / PACIENTE","EXAMES","STATUS","DATA","CONSULTA EXTERNA"],data.map(o=>[node("div",{},[node("b",{text:"#"+o.order_number}),node("div",{text:o.favmed_patient_directory?.full_name||"Paciente"})]),(o.lab_order_items||[]).map(i=>i.lab_exams?.name).join(", "),o.status,date(o.requested_at),button("GERAR ACESSO",()=>issueExternalAccess(o,o.favmed_patient_directory,list),"btn btn-light")])):node("p",{text:"Nenhuma solicitação cadastrada."}));}catch(e){err(list,e)}box.append(list);
 }
 async function collections(){
  setView("COLETAS E AMOSTRAS","REGISTRO E RASTREABILIDADE DE AMOSTRAS");
