@@ -1,0 +1,3 @@
+-- Compatibility correction: the production hotfix uses jsonb_each/count(*)
+-- rather than jsonb_object_length, which is not available in this database.
+-- The final function definition is recorded in the preceding migration.
