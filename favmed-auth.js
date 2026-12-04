@@ -258,12 +258,6 @@
       location.replace("/laboratorio.html");
       return true;
     }
-    // A página inicial autenticada passa a ser o painel central.
-    // O retorno explícito mantém a abertura direta da Recepção sem redirecionar.
-    if (location.pathname === "/" && !requestedReceptionReturn && !publicMode) {
-      location.replace("/painel-inicial.html");
-      return true;
-    }
     if (overlay) {
       overlay.remove();
       overlay = null;
