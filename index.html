@@ -284,8 +284,10 @@ function renderReceptionFinanceCatalog(){
  active.forEach(row=>{const key=canonicalRoomName(row.room_name);if(!key)return;if(!map.has(key)){const suffix=String(row.room_name||"").replace(/^Sala\s+\d+\s*[—–-]\s*/i,"").trim();map.set(key,{key,displayName:row.room_name||key,service:suffix||key,exams:[]});}const room=map.get(key);if(row.exam_name&&!room.exams.includes(row.exam_name))room.exams.push(row.exam_name);});
  receptionRooms=[...map.values()].sort((a,b)=>a.key.localeCompare(b.key,"pt-BR"));
  if(receptionRooms.length)ROOM_SERVICES={...ROOM_SERVICES,...Object.fromEntries(receptionRooms.map(room=>[room.key,room.service]))};
- const attendance=[...new Set(active.map(row=>String(row.attendance_name||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+ const financeAttendance=[...new Set(active.map(row=>String(row.attendance_name||"").trim()).filter(Boolean))];
  const attendanceTarget=$("attendanceOptions");
+ const existingAttendance=attendanceTarget?Array.from(attendanceTarget.querySelectorAll('input[name="examTypes"]')).map(input=>String(input.value||"").trim()).filter(Boolean):[];
+ const attendance=[...new Set([...existingAttendance,...financeAttendance])].sort((a,b)=>a.localeCompare(b,"pt-BR"));
  if(attendanceTarget)attendanceTarget.innerHTML=attendance.map(value=>'<label class="service-option"><input type="checkbox" name="examTypes" value="'+esc(value)+'"> '+esc(value)+'</label>').join("")||'<span class="sub">Nenhum atendimento ativo cadastrado no Financeiro.</span>';
  const roomTarget=$("roomOptions");
  if(roomTarget)roomTarget.innerHTML=receptionRooms.map(room=>'<label class="service-option"><input type="checkbox" name="rooms" value="'+esc(room.key)+'"> '+esc(room.displayName)+'</label>').join("")||'<span class="sub">Nenhuma sala ativa cadastrada no Financeiro.</span>';
