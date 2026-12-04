@@ -196,8 +196,8 @@ $("reportFrom").value=monthNow()+"-01";$("reportTo").value=today();
   if(rooms.includes(oldRoom))roomSelect.value=oldRoom;if(attendances.includes(oldAttendance))attendanceSelect.value=oldAttendance;
   renderDashboardInsuranceChart();renderWeeklyExamBreakdown();renderDashboardRecent();
  }
- $("toggleInsuranceDetails").addEventListener("click",()=>{const panel=$("insuranceDetails"),show=panel.classList.contains("hidden");panel.classList.toggle("hidden",!show);$("toggleInsuranceDetails").setAttribute("aria-expanded",String(show));if(show)panel.scrollIntoView({behavior:"smooth",block:"start"});});
- $("toggleWeeklyDetails").addEventListener("click",()=>{const panel=$("weeklyDetails"),show=panel.classList.contains("hidden");panel.classList.toggle("hidden",!show);$("toggleWeeklyDetails").setAttribute("aria-expanded",String(show));if(show)panel.scrollIntoView({behavior:"smooth",block:"start"});});
+ $("toggleInsuranceDetails").addEventListener("click",()=>{const panel=$("insuranceDetails"),other=$("weeklyDetails"),show=panel.classList.contains("hidden");other.classList.add("hidden");$("toggleWeeklyDetails").setAttribute("aria-expanded","false");panel.classList.toggle("hidden",!show);$("toggleInsuranceDetails").setAttribute("aria-expanded",String(show));if(show)panel.scrollIntoView({behavior:"smooth",block:"start"});});
+ $("toggleWeeklyDetails").addEventListener("click",()=>{const panel=$("weeklyDetails"),other=$("insuranceDetails"),show=panel.classList.contains("hidden");other.classList.add("hidden");$("toggleInsuranceDetails").setAttribute("aria-expanded","false");panel.classList.toggle("hidden",!show);$("toggleWeeklyDetails").setAttribute("aria-expanded",String(show));if(show)panel.scrollIntoView({behavior:"smooth",block:"start"});});
  $("weeklyRoomFilter").addEventListener("change",renderWeeklyExamBreakdown);$("weeklyAttendanceFilter").addEventListener("change",renderWeeklyExamBreakdown);
  document.addEventListener("click",ev=>{const b=ev.target.closest("[data-insurance-chart-page]");if(!b||b.disabled)return;dashboardInsurancePage=Number(b.dataset.insuranceChartPage)||1;renderDashboardInsuranceChart();});
 
