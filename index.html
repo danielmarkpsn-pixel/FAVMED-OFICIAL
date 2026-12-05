@@ -265,20 +265,25 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",
 let ROOM_SERVICES={"Sala 1":"RX","Sala 2":"Coleta / laboratório","Sala 3":"Audiometria","Sala 4":"Exames complementares"};
 let receptionFinanceCatalog=[],receptionInsurances=[],receptionRooms=[],receptionCatalogReady=false;
 function canonicalRoomName(name){const value=String(name||"").trim(),match=value.match(/^(Sala\s+\d+)/i);return match?match[1].replace(/\s+/g," "):value;}
+function receptionInsuranceParts(value){const raw=String(value||"").trim(),dash=raw.indexOf("-");return dash>0?raw.slice(0,dash).trim():raw;}
+function receptionInsuranceKey(value){return receptionInsuranceParts(value).toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");}
+function uniqueReceptionInsurances(){const groups=new Map();receptionInsurances.forEach(item=>{const name=receptionInsuranceParts(item.name),key=receptionInsuranceKey(name);if(!key)return;if(!groups.has(key))groups.set(key,{name,items:[]});groups.get(key).items.push(item);});return [...groups.values()].map(g=>({...g,primary:g.items[0]})).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));}
 function setInsuranceSelectOptions(select,selectedId,selectedName){
  if(!select)return;
  const options=['<option value="">Selecione um convênio</option>'];
- receptionInsurances.forEach(item=>options.push('<option value="'+esc(item.id)+'">'+esc(item.name)+'</option>'));
- const known=receptionInsurances.find(item=>item.id===selectedId)||receptionInsurances.find(item=>String(item.name).toLocaleLowerCase("pt-BR")===String(selectedName||"").toLocaleLowerCase("pt-BR"));
- if(!known&&selectedName)options.push('<option value="__legacy__">'+esc(selectedName)+' (cadastro antigo)</option>');
+ const groups=uniqueReceptionInsurances();groups.forEach(group=>options.push('<option value="'+esc(group.primary.id)+'">'+esc(group.name)+'</option>'));
+ const selectedRaw=selectedName?receptionInsuranceKey(selectedName):"";
+ const selectedItem=receptionInsurances.find(item=>item.id===selectedId),selectedKey=selectedItem?receptionInsuranceKey(selectedItem.name):selectedRaw;
+ const knownGroup=groups.find(group=>group.items.some(item=>item.id===selectedId)||receptionInsuranceKey(group.name)===selectedKey);
+ if(!knownGroup&&selectedName)options.push('<option value="__legacy__">'+esc(receptionInsuranceParts(selectedName))+' (cadastro antigo)</option>');
  select.innerHTML=options.join("");
- select.value=known?known.id:(!known&&selectedName?"__legacy__":"");
+ select.value=knownGroup?knownGroup.primary.id:(!knownGroup&&selectedName?"__legacy__":"");
 }
 function setInsuranceValue(select,id,name){
  if(!select)return;
  if(select.tagName!=="SELECT"){select.value=name||"";return;}
  setInsuranceSelectOptions(select,id,name);
- select.value=id&&receptionInsurances.some(x=>x.id===id)?id:(name&&receptionInsurances.some(x=>x.name.toLocaleLowerCase("pt-BR")===String(name).toLocaleLowerCase("pt-BR"))?receptionInsurances.find(x=>x.name.toLocaleLowerCase("pt-BR")===String(name).toLocaleLowerCase("pt-BR")).id:(name?"__legacy__":""));
+ const item=receptionInsurances.find(x=>x.id===id),key=item?receptionInsuranceKey(item.name):receptionInsuranceKey(name),group=uniqueReceptionInsurances().find(g=>g.items.some(x=>x.id===id)||receptionInsuranceKey(g.name)===key);select.value=group?group.primary.id:(name?"__legacy__":"");
 }
 function renderReceptionFinanceCatalog(){
  const active=receptionFinanceCatalog.filter(row=>row.active!==false),map=new Map();
