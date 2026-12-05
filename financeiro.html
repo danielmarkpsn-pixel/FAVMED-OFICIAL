@@ -234,6 +234,8 @@ $("reportFrom").value=monthNow()+"-01";$("reportTo").value=today();
 }
  $("runReport").addEventListener("click",runReport);
 
+ function csvDate(value){if(!value)return "";const m=String(value).match(/^(\\d{4})-(\\d{2})-(\\d{2})/);if(m)return m[3]+"/"+m[2]+"/"+m[1];const d=new Date(value);return Number.isNaN(d.getTime())?String(value):new Intl.DateTimeFormat("pt-BR",{timeZone:"UTC"}).format(d);}
+ function csvMoney(value){if(value===null||value===undefined||value==="")return "";const n=Number(value);return Number.isFinite(n)?n.toFixed(2).replace(".",","):String(value);}
  function xlsxReportEscape(value){return String(value??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&apos;");}
  function xlsxReportCol(n){let out="";while(n){const rem=(n-1)%26;out=String.fromCharCode(65+rem)+out;n=Math.floor((n-1)/26);}return out;}
  function xlsxReportCrc(bytes){let crc=-1;for(let i=0;i<bytes.length;i++){crc^=bytes[i];for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xEDB88320:0);}return (crc^-1)>>>0;}
@@ -242,7 +244,7 @@ $("reportFrom").value=monthNow()+"-01";$("reportTo").value=today();
  async function downloadCSV(){if(!examReportRows.length)return toast("Gere o relatório antes de exportar.");try{
   const labels=["DATA","CONVÊNIO","EMPRESA","PACIENTE","CPF","ATENDIMENTO","SALA","EXAME","QUANTIDADE","VALOR UNITÁRIO (R$)","TOTAL (R$)"];
   const values=examReportRows.map(r=>[csvDate(r.day),r.insurance||"—",r.company||"—",r.patient||"—",r.cpf||"—",r.attendance||"—",r.room||"—",r.exam||"—",r.quantity,csvMoney(r.unit)||(r.unit===0?"0,00":"Não cadastrado"),csvMoney(r.total)||(r.total===0?"0,00":"Não informado")]);
-  const reportRows=[["FAVMED · SAÚDE OCUPACIONAL"],["RELATÓRIO DE ATENDIMENTOS E EXAMES"],["CONVÊNIO: "+(examReportRows[0].insurance||"—")],["EMITIDO EM: "+new Date().toLocaleString("pt-BR",{timeZone:"America/Manaus"})],[],labels,...values];
+  const reportRows=[["","","FAVMED · SAÚDE OCUPACIONAL"],["","","RELATÓRIO DE ATENDIMENTOS E EXAMES"],["","","CONVÊNIO: "+(examReportRows[0].insurance||"—")],["","","EMITIDO EM: "+new Date().toLocaleString("pt-BR",{timeZone:"America/Manaus"})],[],labels,...values];
   const widths=[14,24,28,30,18,22,18,34,14,22,18],cols=widths.map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join("");
   const sheetRows=reportRows.map((row,ri)=>'<row r="'+(ri+1)+'"'+([0,1].includes(ri)?' ht="25" customHeight="1"':"")+'>'+row.map((v,ci)=>xlsxReportCell(v,ri+1,ci+1)).join("")+'</row>').join("");
   let logoBytes=null;try{const response=await fetch("/logo-favmed.png",{cache:"no-store"});if(response.ok)logoBytes=new Uint8Array(await response.arrayBuffer());}catch(e){}
