@@ -265,7 +265,7 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",
 let ROOM_SERVICES={"Sala 1":"RX","Sala 2":"Coleta / laboratório","Sala 3":"Audiometria","Sala 4":"Exames complementares"};
 let receptionFinanceCatalog=[],receptionInsurances=[],receptionRooms=[],receptionCatalogReady=false;
 function canonicalRoomName(name){const value=String(name||"").trim(),match=value.match(/^(Sala\s+\d+)/i);return match?match[1].replace(/\s+/g," "):value;}
-function receptionInsuranceParts(value){const raw=String(value||"").trim(),dash=raw.indexOf("-");return dash>0?raw.slice(0,dash).trim():raw;}
+function receptionInsuranceParts(value){const raw=String(value||"").trim(),match=raw.match(/\s*[-–—]\s*/),payer=match?raw.slice(0,match.index).trim():raw;return /^ENGEMED\.AM$/i.test(payer)?"ENGEMED":payer;}
 function receptionInsuranceKey(value){return receptionInsuranceParts(value).toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g,"");}
 function uniqueReceptionInsurances(){const groups=new Map();receptionInsurances.forEach(item=>{const name=receptionInsuranceParts(item.name),key=receptionInsuranceKey(name);if(!key)return;if(!groups.has(key))groups.set(key,{name,items:[]});groups.get(key).items.push(item);});return [...groups.values()].map(g=>({...g,primary:g.items[0]})).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));}
 function setInsuranceSelectOptions(select,selectedId,selectedName){
