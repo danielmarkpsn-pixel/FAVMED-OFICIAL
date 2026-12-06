@@ -218,9 +218,39 @@ async function team(){
  const list=panel("EQUIPE VINCULADA","PERMISSÕES E RESPONSABILIDADES ATIVAS");
  try{const data=await rows(db.from("lab_team_members").select("professional_title,registration_number,is_technical_responsible,active,profiles(display_name,role)").order("created_at"));list.append(data.length?table(["PROFISSIONAL","PERFIL","REGISTRO","RESPONSABILIDADE","STATUS"],data.map(x=>[x.profiles?.display_name||"—",x.profiles?.role||"—",x.registration_number||"—",x.is_technical_responsible?"Responsável técnico":"Equipe",x.active?"Ativo":"Inativo"])):node("p",{text:"Nenhum profissional vinculado."}));}catch(e){err(list,e)}box.append(p,list);
 }
+
+const authPanel=$("#auth"),loginForm=$("#login-form"),authMessage=$("#auth-message"),loginButton=$("#login-button");
+async function syncAuth(){
+ const ok=await allowed();
+ if(ok){
+  authPanel.classList.add("hidden");
+  $("#profile-name").textContent=(currentProfile.display_name||"USUÁRIO")+" · "+currentProfile.role.toUpperCase();
+  await render("inicio");
+ }else{
+  authPanel.classList.remove("hidden");
+ }
+ return ok;
+}
+loginForm.addEventListener("submit",async event=>{
+ event.preventDefault();loginButton.disabled=true;authMessage.textContent="";
+ try{
+  const {error}=await db.auth.signInWithPassword({email:loginForm.elements.email.value.trim(),password:loginForm.elements.password.value});
+  if(error)throw error;
+  if(!(await syncAuth())){
+   await db.auth.signOut();
+   authMessage.textContent="ACESSO RESTRITO. ESTA CONTA NÃO POSSUI PERMISSÃO PARA O LABORATÓRIO.";
+  }
+ }catch(error){authMessage.textContent=error.message||"NÃO FOI POSSÍVEL ENTRAR.";}
+ finally{loginButton.disabled=false;}
+});
+$("#logout").addEventListener("click",async()=>{
+ const {error}=await db.auth.signOut();
+ if(error){authMessage.textContent=error.message||"NÃO FOI POSSÍVEL ENCERRAR A SESSÃO.";return;}
+ currentUser=null;currentProfile=null;authPanel.classList.remove("hidden");authMessage.textContent="SESSÃO ENCERRADA.";
+});
+
 const renderers={inicio:dashboard,pacientes,solicitacoes:orders,exames,coletas:collections,setores:departments,resultados,historico:history,consulta:consultation,equipe:team};
 async function render(key){if(!(await allowed()))return;try{await (renderers[key]||dashboard)()}catch(e){setView("ERRO","NÃO FOI POSSÍVEL CARREGAR O MÓDULO");err(box,e)}}
 document.querySelectorAll("#lab-nav button[data-view]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("#lab-nav button").forEach(x=>x.classList.toggle("active",x===b));render(b.dataset.view);}));
-db.auth.onAuthStateChange((event)=>{if(event==="SIGNED_IN"||event==="TOKEN_REFRESHED")setTimeout(()=>render("inicio"),0)});
-allowed().then(ok=>{if(ok)render("inicio")});
+db.auth.getSession().then(()=>syncAuth()).catch(error=>{authPanel.classList.remove("hidden");authMessage.textContent=error.message||"NÃO FOI POSSÍVEL VALIDAR A SESSÃO.";});
 })();
