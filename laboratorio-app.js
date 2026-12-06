@@ -220,7 +220,7 @@ async function team(){
 }
 const renderers={inicio:dashboard,pacientes,solicitacoes:orders,exames,coletas:collections,setores:departments,resultados,historico:history,consulta:consultation,equipe:team};
 async function render(key){if(!(await allowed()))return;try{await (renderers[key]||dashboard)()}catch(e){setView("ERRO","NÃO FOI POSSÍVEL CARREGAR O MÓDULO");err(box,e)}}
-document.querySelectorAll("#lab-nav button[data-view]").forEach(b=>b.addEventListener("click",()=>render(b.dataset.view)));
+document.querySelectorAll("#lab-nav button[data-view]").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll("#lab-nav button").forEach(x=>x.classList.toggle("active",x===b));render(b.dataset.view);}));
 db.auth.onAuthStateChange((event)=>{if(event==="SIGNED_IN"||event==="TOKEN_REFRESHED")setTimeout(()=>render("inicio"),0)});
 allowed().then(ok=>{if(ok)render("inicio")});
 })();
