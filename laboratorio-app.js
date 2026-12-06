@@ -80,7 +80,7 @@ async function exams(){
  cancelEdit.classList.add("hidden");
  formPanel.append(node("div",{style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0 12px"},[codeWrap,nameWrap,specWrap,hoursWrap,deptWrap,activeWrap]),node("div",{style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 12px"},[collectWrap,processWrap]),instructions,node("div",{style:"display:flex;gap:8px;flex-wrap:wrap"},[save,cancelEdit]),feedback);
  if(canManage)box.append(formPanel);
- else {formPanel.append(node("p",{text:"SOMENTE MASTER E ADMINISTRADOR PODEM CADASTRAR, EDITAR OU ATIVAR EXAMES.",style:"font-size:12px;color:#946200"}));box.append(formPanel);}
+ else {formPanel.querySelectorAll("input,select,button").forEach(el=>el.disabled=true);formPanel.append(node("p",{text:"SOMENTE MASTER E ADMINISTRADOR PODEM CADASTRAR, EDITAR OU ATIVAR EXAMES.",style:"font-size:12px;color:#946200"}));box.append(formPanel);}
  const list=panel("CATÁLOGO DE EXAMES","PESQUISE POR NOME OU CÓDIGO E FILTRE POR SETOR E SITUAÇÃO.");
  const filters=node("div",{style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-bottom:12px"});
  const [searchWrap,search]=field("PESQUISAR EXAME","search","Nome ou código");
