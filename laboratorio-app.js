@@ -39,14 +39,95 @@ async function patients(){
  p.append(w,button("PESQUISAR",async()=>{results.replaceChildren();try{const data=await patientSearch(input.value.trim());if(!data.length){results.append(node("p",{text:"Nenhum paciente encontrado."}));return;}results.append(table(["PACIENTE","CPF","NASCIMENTO","CONVÊNIO","CADASTRO"],data.map(x=>[x.full_name,x.cpf||"—",x.birth_date||"—",x.insurance||"—",x.registered_on])))}catch(e){err(results,e)}}),results);box.append(p);
 }
 async function exams(){
- setView("CADASTRO DE EXAMES","CATÁLOGO, SETORES E PARÂMETROS DE EXAMES");
- const p=panel("NOVO EXAME","CADASTRO RESTRITO A MASTER E ADMINISTRADOR.");
- if(["master","administrador"].includes(currentProfile.role)){
-  const [n,name]=field("NOME DO EXAME","text","Ex.: Hemograma");const [c,code]=field("CÓDIGO","text","Código interno");const [s,spec]=field("TIPO DE AMOSTRA","text","Sangue, urina...");const [h,hours]=field("PRAZO ESTIMADO (HORAS)","number","24");hours.value="24";
-  p.append(n,c,s,h,button("CADASTRAR EXAME",async()=>{try{const {error}=await db.from("lab_exams").insert({name:name.value.trim(),code:code.value.trim()||null,specimen_type:spec.value.trim()||null,estimated_hours:Number(hours.value)||24,created_by:currentUser.id});if(error)throw error;await exams()}catch(e){err(p,e)}}));
- }else p.append(node("p",{text:"Somente Master e Administrador podem cadastrar ou alterar o catálogo."}));
- const list=panel("EXAMES CADASTRADOS","CATÁLOGO DISPONÍVEL PARA SOLICITAÇÕES");
- try{const data=await rows(db.from("lab_exams").select("id,code,name,specimen_type,estimated_hours,active,lab_departments(name)").order("name"));list.append(data.length?table(["CÓDIGO","EXAME","AMOSTRA","SETOR","PRAZO","SITUAÇÃO"],data.map(x=>[x.code||"—",x.name,x.specimen_type||"—",x.lab_departments?.name||"—",x.estimated_hours+" h",x.active?"Ativo":"Inativo"])):node("p",{text:"Nenhum exame cadastrado."}));}catch(e){err(list,e)}box.append(p,list);
+ setView("CADASTRO DE EXAMES","CATÁLOGO, SETORES E PARÂMETROS TÉCNICOS");
+ const canManage=["master","administrador"].includes(currentProfile.role);
+ const formPanel=panel("CADASTRO DO EXAME","CADASTRE E MANTENHA O CATÁLOGO LABORATORIAL. CAMPOS COM * SÃO OBRIGATÓRIOS.");
+ const [codeWrap,code]=field("CÓDIGO INTERNO","text","Ex.: HEM-001");
+ const [nameWrap,name]=field("NOME DO EXAME *","text","Ex.: Hemograma completo");
+ const [specWrap,specimen]=field("TIPO DE AMOSTRA","text","Sangue total, soro, urina...");
+ const [hoursWrap,hours]=field("PRAZO ESTIMADO (HORAS)","number","24");hours.min="1";hours.max="8760";hours.value="24";
+ const [deptWrap,department]=field("SETOR TÉCNICO","select");
+ department.append(node("option",{value:"",text:"Sem setor definido"}));
+ const [collectWrap,collect]=field("ORIENTAÇÕES DE COLETA","text","Jejum, horário, recipiente...");
+ const [processWrap,process]=field("ORIENTAÇÕES DE PROCESSAMENTO","text","Condições técnicas e observações...");
+ const [activeWrap,active]=field("SITUAÇÃO","select");
+ active.append(node("option",{value:"true",text:"Ativo"}),node("option",{value:"false",text:"Inativo"}));
+ const instructions=node("p",{text:"As orientações serão exibidas para a equipe nas próximas etapas de solicitação e coleta.",style:"font-size:11px;color:#647b80;margin:0 0 10px"});
+ const feedback=node("p",{style:"font-size:12px;min-height:18px;margin:8px 0;color:#b42332"});
+ const save=button("CADASTRAR EXAME",async()=>{
+  const examName=name.value.trim(), examCode=code.value.trim();
+  const estimated=Number(hours.value);
+  feedback.textContent="";
+  if(!examName){feedback.textContent="INFORME O NOME DO EXAME.";name.focus();return;}
+  if(!Number.isInteger(estimated)||estimated<1||estimated>8760){feedback.textContent="INFORME UM PRAZO ENTRE 1 E 8760 HORAS.";hours.focus();return;}
+  save.disabled=true;
+  try{
+   const payload={name:examName,code:examCode||null,department_id:department.value||null,specimen_type:specimen.value.trim()||null,collection_instructions:collect.value.trim()||null,processing_instructions:process.value.trim()||null,estimated_hours:estimated,active:active.value==="true"};
+   const result=editingId
+    ?await db.from("lab_exams").update(payload).eq("id",editingId)
+    :await db.from("lab_exams").insert({...payload,created_by:currentUser.id});
+   if(result.error)throw result.error;
+   editingId=null;formPanel.querySelectorAll("input,select").forEach(x=>{if(x===hours)x.value="24";else if(x===active)x.value="true";else x.value=""});
+   save.textContent="CADASTRAR EXAME";cancelEdit.classList.add("hidden");feedback.style.color="#087f8c";feedback.textContent="EXAME SALVO COM SUCESSO.";
+   await loadCatalog();
+  }catch(e){
+   feedback.style.color="#b42332";
+   feedback.textContent=/duplicate key|lab_exams_code_key/i.test(e.message||"")?"JÁ EXISTE UM EXAME COM ESSE CÓDIGO. INFORME OUTRO CÓDIGO.":(e.message||"NÃO FOI POSSÍVEL SALVAR O EXAME.");
+  }finally{save.disabled=false;}
+ });
+ let editingId=null;
+ const cancelEdit=button("CANCELAR EDIÇÃO",()=>{editingId=null;[code,name,specimen,department,collect,process].forEach(x=>x.value="");hours.value="24";active.value="true";save.textContent="CADASTRAR EXAME";cancelEdit.classList.add("hidden");feedback.textContent="";}, "btn btn-light");
+ cancelEdit.classList.add("hidden");
+ formPanel.append(node("div",{style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0 12px"},[codeWrap,nameWrap,specWrap,hoursWrap,deptWrap,activeWrap]),node("div",{style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 12px"},[collectWrap,processWrap]),instructions,node("div",{style:"display:flex;gap:8px;flex-wrap:wrap"},[save,cancelEdit]),feedback);
+ if(canManage)box.append(formPanel);
+ else {formPanel.append(node("p",{text:"SOMENTE MASTER E ADMINISTRADOR PODEM CADASTRAR, EDITAR OU ATIVAR EXAMES.",style:"font-size:12px;color:#946200"}));box.append(formPanel);}
+ const list=panel("CATÁLOGO DE EXAMES","PESQUISE POR NOME OU CÓDIGO E FILTRE POR SETOR E SITUAÇÃO.");
+ const filters=node("div",{style:"display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-bottom:12px"});
+ const [searchWrap,search]=field("PESQUISAR EXAME","search","Nome ou código");
+ const [filterDeptWrap,filterDept]=field("SETOR","select");filterDept.append(node("option",{value:"",text:"Todos os setores"}));
+ const [filterActiveWrap,filterActive]=field("SITUAÇÃO","select");filterActive.append(node("option",{value:"all",text:"Todas"}),node("option",{value:"true",text:"Ativos"}),node("option",{value:"false",text:"Inativos"}));
+ const output=node("div");
+ filters.append(searchWrap,filterDeptWrap,filterActiveWrap);
+ list.append(filters,output);box.append(list);
+ let departmentsData=[];
+ try{
+  departmentsData=await rows(db.from("lab_departments").select("id,name").eq("active",true).order("name"));
+  departmentsData.forEach(d=>{department.append(node("option",{value:d.id,text:d.name}));filterDept.append(node("option",{value:d.id,text:d.name}));});
+ }catch(e){err(list,e);}
+ async function loadCatalog(){
+  output.replaceChildren(node("p",{text:"CARREGANDO CATÁLOGO...",style:"font-size:12px;color:#647b80"}));
+  try{
+   let q=db.from("lab_exams").select("id,code,name,department_id,specimen_type,collection_instructions,processing_instructions,estimated_hours,active,lab_departments(name)").order("name").limit(500);
+   if(filterDept.value)q=q.eq("department_id",filterDept.value);
+   if(filterActive.value!=="all")q=q.eq("active",filterActive.value==="true");
+   const term=search.value.trim();
+   if(term)q=q.or("name.ilike.%"+term.replace(/[,%()]/g," ")+"%,code.ilike.%"+term.replace(/[,%()]/g," ")+"%");
+   const data=await rows(q);
+   output.replaceChildren();
+   if(!data.length){output.append(node("p",{text:"NENHUM EXAME ENCONTRADO COM ESSES FILTROS.",style:"font-size:12px;color:#647b80;padding:12px"}));return;}
+   const rowsData=data.map(x=>{
+    const actions=node("div",{style:"display:flex;gap:6px;flex-wrap:wrap"});
+    if(canManage){
+     actions.append(button("EDITAR",()=>{
+      editingId=x.id;code.value=x.code||"";name.value=x.name;specimen.value=x.specimen_type||"";hours.value=String(x.estimated_hours||24);department.value=x.department_id||"";collect.value=x.collection_instructions||"";process.value=x.processing_instructions||"";active.value=String(x.active);
+      save.textContent="SALVAR ALTERAÇÕES";cancelEdit.classList.remove("hidden");feedback.style.color="#087f8c";feedback.textContent="EDITANDO: "+x.name;formPanel.scrollIntoView({behavior:"smooth",block:"start"});
+     },"btn btn-light"));
+     actions.append(button(x.active?"DESATIVAR":"ATIVAR",async()=>{
+      if(!confirm((x.active?"DESATIVAR":"ATIVAR")+" O EXAME "+x.name+"?"))return;
+      try{const {error}=await db.from("lab_exams").update({active:!x.active}).eq("id",x.id);if(error)throw error;await loadCatalog();}
+      catch(e){output.append(node("p",{text:e.message||"Não foi possível atualizar o exame.",style:"color:#b42332"}));}
+     },"btn btn-light"));
+    }
+    return [x.code||"—",x.name,x.lab_departments?.name||"—",x.specimen_type||"—",String(x.estimated_hours)+" h",x.active?"ATIVO":"INATIVO",actions];
+   });
+   output.append(table(["CÓDIGO","EXAME","SETOR","AMOSTRA","PRAZO","SITUAÇÃO",...(canManage?["AÇÕES"]:[])],rowsData));
+   output.append(node("p",{text:data.length+" EXAME(S) LISTADO(S).",style:"font-size:10px;color:#71878b;margin-top:8px"}));
+  }catch(e){output.replaceChildren();err(output,e);}
+ }
+ search.addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(loadCatalog,250)});
+ filterDept.addEventListener("change",loadCatalog);filterActive.addEventListener("change",loadCatalog);
+ let searchTimer=null;
+ await loadCatalog();
 }
 async function sha256(value){const bytes=new TextEncoder().encode(value);const hash=await crypto.subtle.digest("SHA-256",bytes);return [...new Uint8Array(hash)].map(x=>x.toString(16).padStart(2,"0")).join("");}
 async function issueExternalAccess(order,patient,container){
