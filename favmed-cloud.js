@@ -29,6 +29,8 @@
   let queuedWriteWorkingSnapshot = null;
   let queuedWriteEnqueuedSnapshot = null;
   let queuedWritesFailed = false;
+  // Throttle conflict diagnostics; never include patient identifiers or personal data.
+  let lastQueueConflictDiagnosticAt = 0;
   const signedUrlCache = new Map();
   const authReady = new Promise(resolve => { resolveAuth = resolve; });
 
@@ -344,6 +346,7 @@
       return queue;
     },
     async writeQueue(queue) {
+      const diagnosticCallerStack = new Error("FAVMED queue write caller").stack || "";
       await authReady;
       const snapshot = cloneQueueSnapshot(queue);
       if (!Array.isArray(queuedWriteOriginSnapshot)) {
@@ -436,6 +439,29 @@
           queueSnapshotNeedsRefresh = true;
           return true;
         } catch (error) {
+          if (error && error.code === "QUEUE_CONFLICT") {
+            const diagnosticNow = Date.now();
+            if (diagnosticNow - lastQueueConflictDiagnosticAt >= 10000) {
+              lastQueueConflictDiagnosticAt = diagnosticNow;
+              const changedFields = changes.map(change => {
+                const beforePatient = change.oldPatient || {};
+                const afterPatient = change.newPatient || {};
+                const keys = [...new Set([...Object.keys(beforePatient), ...Object.keys(afterPatient)])]
+                  .filter(key => JSON.stringify(beforePatient[key]) !== JSON.stringify(afterPatient[key]));
+                const beforeStates = beforePatient.serviceStates || {};
+                const afterStates = afterPatient.serviceStates || {};
+                const serviceStateKeys = [...new Set([...Object.keys(beforeStates), ...Object.keys(afterStates)])]
+                  .filter(key => JSON.stringify(beforeStates[key]) !== JSON.stringify(afterStates[key]));
+                return { changedFields: keys, serviceStateKeys };
+              });
+              console.warn("[FAVMED_QUEUE_CONFLICT_SOURCE]", {
+                page: window.location.pathname,
+                role: currentProfile && currentProfile.role || "unknown",
+                changedFields,
+                callerStack: diagnosticCallerStack
+              });
+            }
+          }
           queuedWritesFailed = true;
           queueSnapshotNeedsRefresh = true;
           lastQueueSnapshot = null;
