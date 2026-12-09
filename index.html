@@ -225,6 +225,8 @@ let receptionPage=1;
 let openPatientFichaId=null;
 const receptionPageSize=10;
 let saveInProgress=0;
+let cloudQueueReadInProgress=false;
+let cloudQueueReadPending=false;
 let patientSubmissionInProgress=false;
 let lastAnnouncement="";
 let voices=[];
@@ -243,7 +245,23 @@ if(publicMode){document.body.classList.add("public-mode");document.title="Clíni
 $("today").textContent=new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"2-digit",month:"long",year:"numeric"});
 async function load(){
  if(serverMode){if(saveInProgress>0)return;try{const r=await fetch("/api/state",{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);const data=await r.json();if(saveInProgress===0)patients=Array.isArray(data)?data:[];if(reconcileAsoSala5Queue())await save();}catch(e){notify("Sem conexão com o servidor local. Confira se o computador da recepção está ligado.");}return;}
- if(window.FAVMED_CLOUD&&!window.FAVMED_LOCAL_MODE){if(saveInProgress>0)return;try{patients=await window.FAVMED_CLOUD.readQueue({publicMode});if(reconcileAsoSala5Queue())await save();}catch(e){notify(e.message||"Não foi possível carregar a fila na nuvem.");}return;}
+ if(window.FAVMED_CLOUD&&!window.FAVMED_LOCAL_MODE){
+  if(saveInProgress>0)return;
+  if(cloudQueueReadInProgress){cloudQueueReadPending=true;return;}
+  cloudQueueReadInProgress=true;
+  try{
+   patients=await window.FAVMED_CLOUD.readQueue({publicMode});
+   if(reconcileAsoSala5Queue())await save();
+  }catch(e){notify(e.message||"Não foi possível carregar a fila na nuvem.");}
+  finally{
+   cloudQueueReadInProgress=false;
+   if(cloudQueueReadPending){
+    cloudQueueReadPending=false;
+    if(document.visibilityState==="visible")window.setTimeout(()=>{void load();},150);
+   }
+  }
+  return;
+}
  try{const raw=localStorage.getItem(KEY);patients=raw?JSON.parse(raw):[];if(!Array.isArray(patients))patients=[];if(reconcileAsoSala5Queue())await save();}catch(e){patients=[];notify("Não foi possível ler os dados salvos neste navegador.");}
 }
 async function save(){
