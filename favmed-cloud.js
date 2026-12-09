@@ -44,6 +44,11 @@
     const result = await client.rpc(name, args || {});
     if (result.error) {
       const message = result.error.message || "Falha de comunicação com o Supabase.";
+      if (/QUEUE_BUSY/.test(message)) {
+        const busy = new Error("A fila está recebendo muitas atualizações simultâneas. Aguarde um instante.");
+        busy.code = "QUEUE_BUSY";
+        throw busy;
+      }
       if (result.error.code === "40001" || /QUEUE_CONFLICT/.test(message)) {
         const conflict = new Error("A fila foi atualizada em outro dispositivo. Atualize a tela antes de salvar novamente.");
         conflict.code = "QUEUE_CONFLICT";
@@ -68,7 +73,7 @@
       try {
         return await rpc("favmed_update_queue_patients", args);
       } catch (error) {
-        const busy = !!error && (error.code === "55P03" || /QUEUE_BUSY/.test(error.message || ""));
+        const busy = !!error && (error.code === "QUEUE_BUSY" || error.code === "55P03" || /QUEUE_BUSY/.test(error.message || ""));
         if (!busy) throw error;
         if (attempt >= 6) {
           const retryError = new Error("A fila está recebendo muitas atualizações simultâneas. Tente novamente em alguns segundos.");
