@@ -62,6 +62,26 @@
       /could not find the function|function .* does not exist|schema cache.*function/i.test(error.message || "")
     );
   }
+  async function rpcQueueWrite(args) {
+    let attempt = 0;
+    while (true) {
+      try {
+        return await rpc("favmed_update_queue_patients", args);
+      } catch (error) {
+        const busy = !!error && (error.code === "55P03" || /QUEUE_BUSY/.test(error.message || ""));
+        if (!busy) throw error;
+        if (attempt >= 6) {
+          const retryError = new Error("A fila está recebendo muitas atualizações simultâneas. Tente novamente em alguns segundos.");
+          retryError.code = "QUEUE_BUSY";
+          throw retryError;
+        }
+        const delay = Math.min(900, 120 * Math.pow(2, attempt)) + Math.floor(Math.random() * 120);
+        attempt += 1;
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+    }
+  }
+
   function rememberLocalQueueVersion(version) {
     const value = Number(version);
     if (!Number.isFinite(value) || value <= 0) return;
@@ -372,7 +392,7 @@
             try {
               // One transaction, one queue version increment and one Realtime event
               // for the complete user action, regardless of the number of patients.
-              const data = await rpc("favmed_update_queue_patients", {
+              const data = await rpcQueueWrite({
                 p_changes: changes.map(change => ({
                   id: change.id,
                   expected: change.oldPatient,
