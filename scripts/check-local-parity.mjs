@@ -26,7 +26,7 @@ if (!professional.toLocaleUpperCase("pt-BR").includes("FAVMED — PAINEL DO PROF
 if (!reception.includes("FAVMED_LOCAL_MODE") || !professional.includes("FAVMED_LOCAL_MODE") || !auth.includes("if (localMode)")) {
   throw new Error("O modo local precisa continuar sem autenticação.");
 }
-for (const rpc of ["favmed_get_queue", "favmed_update_queue_patient"]) {
+for (const rpc of ["favmed_get_relational_queue", "favmed_get_relational_queue_version", "favmed_update_queue_patient"]) {
   if (!cloud.includes(rpc)) throw new Error("Integração Supabase ausente: " + rpc);
 }
 for (const feature of ["uploadPatientDocument", "listSlideshow", "uploadSlideshow"]) {
@@ -106,7 +106,7 @@ const publicQueueApi = readFileSync("api/public-queue.js", "utf8");
 for (const required of [
   "Redis.fromEnv()",
   "CACHE_TTL_SECONDS",
-  "favmed_get_public_queue",
+  "favmed_get_relational_queue",
   "validPayload",
   'cacheKey + ":refresh-lock"',
   "nx: true",
