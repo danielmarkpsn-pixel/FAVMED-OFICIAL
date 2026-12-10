@@ -230,7 +230,7 @@ begin
     select ss.entry_id, ss.service_name, ss.service_position,
            coalesce(ss.original_payload->'serviceStates'->ss.service_name,'{}'::jsonb) as state,
            coalesce(
-             ss.original_payload->'rooms'->>((ss.service_position-1)::text),
+             ss.original_payload->'rooms'->>(ss.service_position-1),
              ss.original_payload->>'room'
            ) as room_name
       from service_source ss
