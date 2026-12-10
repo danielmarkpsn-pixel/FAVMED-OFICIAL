@@ -217,7 +217,7 @@ begin
       end if;
 
       select count(*),
-             count(*) filter (where lower(coalesce(v_states->>s.value,'')::text) = 'liberado'),
+             count(*) filter (where lower(coalesce(v_states->s.value->>'status','')) = 'liberado'),
              coalesce(bool_or(lower(coalesce(v_states->s.value->>'status','')) in ('chamado','atendendo')), false)
         into v_total, v_released, v_has_active
         from jsonb_array_elements_text(v_work_services) with ordinality s(value, ordinality)
