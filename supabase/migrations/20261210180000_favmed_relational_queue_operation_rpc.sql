@@ -230,7 +230,7 @@ begin
 
   select
     coalesce(jsonb_agg(s.service_name order by s.service_position),'[]'::jsonb),
-    coalesce(jsonb_agg(distinct s.room_name) filter (where s.room_name is not null),'[]'::jsonb),
+    coalesce(jsonb_agg(s.room_name order by s.service_position),'[]'::jsonb),
     coalesce((select jsonb_agg(t.exam_type order by t.type_position)
                 from app_private.favmed_queue_entry_types t where t.queue_entry_id = v_entry.id),'[]'::jsonb),
     coalesce(jsonb_object_agg(s.service_name,jsonb_build_object(
