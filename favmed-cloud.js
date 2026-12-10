@@ -404,23 +404,21 @@
         }
         try {
           if (changes.length) {
-            try {
-              // One transaction, one queue version increment and one Realtime event
-              // for the complete user action, regardless of the number of patients.
-              const data = await rpcQueueWrite({
-                p_operation_id: createOperationId(),
-                p_changes: changes.map(change => ({
-                  id: change.id,
-                  expected: change.oldPatient,
-                  patient: change.newPatient
-                }))
-              });
-              const previousVersion = queueVersion;
-              const committedVersion = Number(data && data.version || previousVersion + 1);
-              queueVersion = Math.max(queueVersion, committedVersion);
-              if (data && data.changed !== false && committedVersion > previousVersion) {
-                rememberLocalQueueVersion(committedVersion);
-              }
+            // One transaction, one queue version increment and one Realtime event
+            // for the complete user action, regardless of the number of patients.
+            const data = await rpcQueueWrite({
+              p_operation_id: createOperationId(),
+              p_changes: changes.map(change => ({
+                id: change.id,
+                expected: change.oldPatient,
+                patient: change.newPatient
+              }))
+            });
+            const previousVersion = queueVersion;
+            const committedVersion = Number(data && data.version || previousVersion + 1);
+            queueVersion = Math.max(queueVersion, committedVersion);
+            if (data && data.changed !== false && committedVersion > previousVersion) {
+              rememberLocalQueueVersion(committedVersion);
             }
           }
           queuedWriteWorkingSnapshot = rebasedSnapshot;
