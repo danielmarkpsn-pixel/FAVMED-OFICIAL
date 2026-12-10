@@ -1,7 +1,7 @@
 -- FAVMED relational queue shadow schema.
--- This migration is intentionally NOT applied to Supabase production.
--- It creates an isolated relational target and an explicit, idempotent backfill
--- routine. Legacy JSON tables and all production workflows remain untouched.
+-- NOT applied to production. JSON remains the authoritative source until an
+-- explicitly approved and validated cutover.
+-- Historical source payload is retained losslessly in original_payload.
 
 create table if not exists app_private.favmed_queue_day_versions (
   service_day date primary key,
@@ -53,10 +53,11 @@ create table if not exists app_private.favmed_queue_entry_services (
   service_name text not null,
   room_name text,
   service_position integer not null default 0,
-  status text not null default 'Aguardando',
+  status text,
+  state_present boolean not null default false,
   call_label text,
   updated_epoch_ms bigint,
-  original_state jsonb not null default '{}'::jsonb,
+  original_state jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint favmed_queue_entry_services_entry_position_uq unique(queue_entry_id, service_position)
@@ -77,7 +78,6 @@ create table if not exists app_private.favmed_queue_entry_exams (
   constraint favmed_queue_entry_exams_entry_room_position_uq
     unique(queue_entry_id, room_name, exam_position)
 );
-
 create index if not exists favmed_queue_entry_exams_room_name_idx
   on app_private.favmed_queue_entry_exams(room_name, exam_name);
 
@@ -105,7 +105,7 @@ create table if not exists app_private.favmed_queue_backfill_runs (
   details jsonb not null default '{}'::jsonb
 );
 
--- Private schema objects are not exposed directly through PostgREST.
+-- Private tables are inaccessible directly to API roles.
 alter table app_private.favmed_queue_day_versions enable row level security;
 alter table app_private.favmed_queue_entries enable row level security;
 alter table app_private.favmed_queue_entry_services enable row level security;
@@ -114,29 +114,23 @@ alter table app_private.favmed_queue_entry_types enable row level security;
 alter table app_private.favmed_queue_backfill_runs enable row level security;
 
 drop policy if exists favmed_queue_day_versions_deny_direct_access on app_private.favmed_queue_day_versions;
-create policy favmed_queue_day_versions_deny_direct_access
-  on app_private.favmed_queue_day_versions for all to public
-  using (false) with check (false);
+create policy favmed_queue_day_versions_deny_direct_access on app_private.favmed_queue_day_versions
+  for all to public using (false) with check (false);
 drop policy if exists favmed_queue_entries_deny_direct_access on app_private.favmed_queue_entries;
-create policy favmed_queue_entries_deny_direct_access
-  on app_private.favmed_queue_entries for all to public
-  using (false) with check (false);
+create policy favmed_queue_entries_deny_direct_access on app_private.favmed_queue_entries
+  for all to public using (false) with check (false);
 drop policy if exists favmed_queue_entry_services_deny_direct_access on app_private.favmed_queue_entry_services;
-create policy favmed_queue_entry_services_deny_direct_access
-  on app_private.favmed_queue_entry_services for all to public
-  using (false) with check (false);
+create policy favmed_queue_entry_services_deny_direct_access on app_private.favmed_queue_entry_services
+  for all to public using (false) with check (false);
 drop policy if exists favmed_queue_entry_exams_deny_direct_access on app_private.favmed_queue_entry_exams;
-create policy favmed_queue_entry_exams_deny_direct_access
-  on app_private.favmed_queue_entry_exams for all to public
-  using (false) with check (false);
+create policy favmed_queue_entry_exams_deny_direct_access on app_private.favmed_queue_entry_exams
+  for all to public using (false) with check (false);
 drop policy if exists favmed_queue_entry_types_deny_direct_access on app_private.favmed_queue_entry_types;
-create policy favmed_queue_entry_types_deny_direct_access
-  on app_private.favmed_queue_entry_types for all to public
-  using (false) with check (false);
+create policy favmed_queue_entry_types_deny_direct_access on app_private.favmed_queue_entry_types
+  for all to public using (false) with check (false);
 drop policy if exists favmed_queue_backfill_runs_deny_direct_access on app_private.favmed_queue_backfill_runs;
-create policy favmed_queue_backfill_runs_deny_direct_access
-  on app_private.favmed_queue_backfill_runs for all to public
-  using (false) with check (false);
+create policy favmed_queue_backfill_runs_deny_direct_access on app_private.favmed_queue_backfill_runs
+  for all to public using (false) with check (false);
 
 revoke all on app_private.favmed_queue_day_versions from public, anon, authenticated;
 revoke all on app_private.favmed_queue_entries from public, anon, authenticated;
@@ -160,7 +154,6 @@ declare
   v_types integer := 0;
   v_inserted integer := 0;
 begin
-  -- Deliberately callable only by database owners/service_role during preview.
   insert into app_private.favmed_queue_backfill_runs(status)
   values ('running') returning run_id into v_run_id;
 
@@ -200,10 +193,8 @@ begin
       case when (payload->>'attendedAt') ~ '^[0-9]+$' then (payload->>'attendedAt')::bigint end,
       case when (payload->>'releasedAt') ~ '^[0-9]+$' then (payload->>'releasedAt')::bigint end,
       payload->>'exitTime',
-      case when payload ? 'asoPending' and jsonb_typeof(payload->'asoPending')='boolean'
-           then (payload->>'asoPending')::boolean end,
-      case when payload ? 'asoCompleted' and jsonb_typeof(payload->'asoCompleted')='boolean'
-           then (payload->>'asoCompleted')::boolean end,
+      case when jsonb_typeof(payload->'asoPending')='boolean' then (payload->>'asoPending')::boolean end,
+      case when jsonb_typeof(payload->'asoCompleted')='boolean' then (payload->>'asoCompleted')::boolean end,
       case when (payload->>'asoCompletedAt') ~ '^[0-9]+$' then (payload->>'asoCompletedAt')::bigint end,
       payload->'receptionCall', payload
     from source_rows
@@ -228,108 +219,25 @@ begin
       ) s
   ), service_rows as (
     select ss.entry_id, ss.service_name, ss.service_position,
-           coalesce(ss.original_payload->'serviceStates'->ss.service_name,'{}'::jsonb) as state,
-           coalesce(
-             ss.original_payload->'rooms'->>(ss.service_position-1),
-             ss.original_payload->>'room'
-           ) as room_name
+           (ss.original_payload->'serviceStates') ? ss.service_name as state_present,
+           case when (ss.original_payload->'serviceStates') ? ss.service_name
+                then ss.original_payload->'serviceStates'->ss.service_name
+                else null end as state,
+           coalesce(ss.original_payload->'rooms'->>(ss.service_position-1),
+                    ss.original_payload->>'room') as room_name
       from service_source ss
   ), inserted as (
     insert into app_private.favmed_queue_entry_services(
       queue_entry_id, service_name, room_name, service_position,
-      status, call_label, updated_epoch_ms, original_state
+      status, state_present, call_label, updated_epoch_ms, original_state
     )
     select entry_id, service_name, room_name, service_position,
-           coalesce(nullif(state->>'status',''), 'Aguardando'),
+           case when state_present and jsonb_typeof(state)='object'
+                then nullif(state->>'status','') else null end,
+           state_present,
            state->>'callLabel',
-           case when (state->>'updatedAt') ~ '^[0-9]+
-    on conflict (queue_entry_id, service_position) do nothing
-    returning 1
-  )
-  select count(*) into v_services from inserted;
-
-  with exam_source as (
-    select e.id as entry_id, room.key as room_name, exam.value as exam_name,
-           exam.ordinality::integer as exam_position
-      from app_private.favmed_queue_entries e
-      cross join lateral jsonb_each(
-        case when jsonb_typeof(e.original_payload->'examsByRoom')='object'
-             then e.original_payload->'examsByRoom' else '{}'::jsonb end
-      ) room
-      cross join lateral jsonb_array_elements_text(
-        case when jsonb_typeof(room.value)='array' then room.value else '[]'::jsonb end
-      ) with ordinality exam(value, ordinality)
-  ), inserted as (
-    insert into app_private.favmed_queue_entry_exams(queue_entry_id,room_name,exam_name,exam_position)
-    select entry_id, room_name, exam_name, exam_position from exam_source
-    on conflict (queue_entry_id, room_name, exam_position) do nothing
-    returning 1
-  )
-  select count(*) into v_exams from inserted;
-
-  with type_source as (
-    select e.id as entry_id, t.value as exam_type, t.ordinality::integer as type_position
-      from app_private.favmed_queue_entries e
-      cross join lateral jsonb_array_elements_text(
-        case when jsonb_typeof(e.original_payload->'examTypes')='array'
-             then e.original_payload->'examTypes' else '[]'::jsonb end
-      ) with ordinality t(value, ordinality)
-  ), inserted as (
-    insert into app_private.favmed_queue_entry_types(queue_entry_id,exam_type,type_position)
-    select entry_id, exam_type, type_position from type_source
-    on conflict (queue_entry_id, type_position) do nothing
-    returning 1
-  )
-  select count(*) into v_types from inserted;
-
-  update app_private.favmed_queue_backfill_runs
-     set finished_at = now(), source_days = v_days,
-         source_entries = (select coalesce(sum(jsonb_array_length(queue)),0)::integer from app_private.favmed_queue_days),
-         inserted_entries = v_entries, inserted_services = v_services,
-         inserted_exams = v_exams, inserted_types = v_types,
-         status = 'completed',
-         details = jsonb_build_object(
-           'mode','insert-only-idempotent',
-           'legacy_json_untouched',true,
-           'source_table','app_private.favmed_queue_days'
-         )
-   where run_id = v_run_id;
-
-  return jsonb_build_object(
-    'run_id',v_run_id,'days',v_days,'entries_inserted',v_entries,
-    'services_inserted',v_services,'exams_inserted',v_exams,
-    'exam_types_inserted',v_types,'status','completed'
-  );
-exception when others then
-  if v_run_id is not null then
-    update app_private.favmed_queue_backfill_runs
-       set finished_at=now(), status='failed',
-           details=jsonb_build_object('error',sqlstate,'message',sqlerrm)
-     where run_id=v_run_id;
-  end if;
-  raise;
-end;
-$function$;
-
-revoke all on function app_private.favmed_backfill_queue_json_to_relational() from public, anon, authenticated;
-
-comment on table app_private.favmed_queue_entries is
-  'Shadow relational queue entries. Legacy JSON remains authoritative until explicit cutover.';
-comment on table app_private.favmed_queue_entry_services is
-  'One row per service per queue entry; independent row-level transition target.';
-comment on table app_private.favmed_queue_entry_exams is
-  'Lossless ordered exam selections by room for each queue entry.';
-comment on function app_private.favmed_backfill_queue_json_to_relational() is
-  'Idempotent insert-only backfill from legacy queue JSON. Not granted to API roles; run only in isolated preview after backup.';
- then (state->>'updatedAt')::bigint end,
-           case
-             when state ? 'status' then state
-             else state || jsonb_build_object(
-               '_migration_state_missing', true,
-               '_source_patient_status', original_payload->>'status',
-               '_migration_status_default', 'Aguardando'
-             )
-           end
+           case when (state->>'updatedAt') ~ '^[0-9]+$' then (state->>'updatedAt')::bigint end,
+           state
       from service_rows
     on conflict (queue_entry_id, service_position) do nothing
     returning 1
@@ -371,23 +279,19 @@ comment on function app_private.favmed_backfill_queue_json_to_relational() is
   select count(*) into v_types from inserted;
 
   update app_private.favmed_queue_backfill_runs
-     set finished_at = now(), source_days = v_days,
+     set finished_at = now(),
+         source_days = (select count(*)::integer from app_private.favmed_queue_days),
          source_entries = (select coalesce(sum(jsonb_array_length(queue)),0)::integer from app_private.favmed_queue_days),
          inserted_entries = v_entries, inserted_services = v_services,
          inserted_exams = v_exams, inserted_types = v_types,
          status = 'completed',
-         details = jsonb_build_object(
-           'mode','insert-only-idempotent',
-           'legacy_json_untouched',true,
-           'source_table','app_private.favmed_queue_days'
-         )
+         details = jsonb_build_object('mode','insert-only-idempotent',
+           'legacy_json_untouched',true,'missing_service_state_preserved_as_null',true)
    where run_id = v_run_id;
 
-  return jsonb_build_object(
-    'run_id',v_run_id,'days',v_days,'entries_inserted',v_entries,
-    'services_inserted',v_services,'exams_inserted',v_exams,
-    'exam_types_inserted',v_types,'status','completed'
-  );
+  return jsonb_build_object('run_id',v_run_id,'days',v_days,
+    'entries_inserted',v_entries,'services_inserted',v_services,
+    'exams_inserted',v_exams,'exam_types_inserted',v_types,'status','completed');
 exception when others then
   if v_run_id is not null then
     update app_private.favmed_queue_backfill_runs
@@ -404,8 +308,8 @@ revoke all on function app_private.favmed_backfill_queue_json_to_relational() fr
 comment on table app_private.favmed_queue_entries is
   'Shadow relational queue entries. Legacy JSON remains authoritative until explicit cutover.';
 comment on table app_private.favmed_queue_entry_services is
-  'One row per service per queue entry; independent row-level transition target.';
+  'One row per service. Missing source states remain NULL and are distinguished by state_present=false.';
 comment on table app_private.favmed_queue_entry_exams is
   'Lossless ordered exam selections by room for each queue entry.';
 comment on function app_private.favmed_backfill_queue_json_to_relational() is
-  'Idempotent insert-only backfill from legacy queue JSON. Not granted to API roles; run only in isolated preview after backup.';
+  'Insert-only idempotent backfill. Preserve missing service states as NULL; run only in isolated preview after backup.';
