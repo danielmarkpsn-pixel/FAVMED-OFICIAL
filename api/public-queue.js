@@ -93,13 +93,13 @@ export default async function handler(req, res) {
 
   let upstream;
   try {
-    upstream = await fetch(SUPABASE_URL + "/rest/v1/rpc/favmed_get_public_queue", {
+    upstream = await fetch(SUPABASE_URL + "/rest/v1/rpc/favmed_get_relational_queue", {
       method: "POST",
       headers: {
         apikey: SUPABASE_PUBLISHABLE_KEY,
         "Content-Type": "application/json"
       },
-      body: JSON.stringify({ p_day: day }),
+      body: JSON.stringify({ p_public: true, p_day: day }),
       cache: "no-store"
     });
   } catch (_) {
