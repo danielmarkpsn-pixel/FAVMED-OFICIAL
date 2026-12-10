@@ -4,11 +4,11 @@
 -- This script is read-only and intentionally emits aggregate results only.
 
 with source_rows as (
-  select d.service_day, e.value as payload
+  select d.service_day, e.ordinality as queue_position, e.value as payload
   from app_private.favmed_queue_days d
   cross join lateral jsonb_array_elements(
     case when jsonb_typeof(d.queue)='array' then d.queue else '[]'::jsonb end
-  ) e(value)
+  ) with ordinality e(value, ordinality)
 ), expected as (
   select
     count(*)::bigint as source_entries,
@@ -34,11 +34,7 @@ with source_rows as (
       join app_private.favmed_queue_entries e
         on e.service_day=s.service_day
        and e.source_patient_id=coalesce(nullif(s.payload->>'id',''),
-          'legacy-'||s.service_day::text||'-'||(
-            select count(*) from source_rows s2
-            where s2.service_day=s.service_day
-              and s2.payload=s.payload
-          )::text)
+          'legacy-'||s.service_day::text||'-'||s.queue_position::text)
       where e.original_payload=s.payload)::bigint as exact_payload_matches
 )
 select
