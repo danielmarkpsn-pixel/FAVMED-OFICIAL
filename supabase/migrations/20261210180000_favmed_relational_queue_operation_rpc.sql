@@ -1,3 +1,5 @@
+-- Relational-native queue operation command.
+-- Returns a relational projection; does not read original_payload as its response source.
 CREATE OR REPLACE FUNCTION app_private.favmed_apply_relational_queue_operation(p_operation_id uuid, p_patient_id text, p_service text, p_action text, p_call_label text DEFAULT NULL::text)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -251,34 +253,12 @@ begin
        group by ex.room_name
     ) x;
 
-  select coalesce(v_entry.original_payload,'{}'::jsonb) || jsonb_build_object(
-    'id',v_entry.source_patient_id,
-    'day',v_entry.service_day::text,
-    'name',coalesce(v_entry.patient_name,'Paciente'),
-    'cpf',v_entry.cpf,
-    'birthDate',v_entry.birth_date,
-    'company',v_entry.company,
-    'insurance',v_entry.insurance,
-    'insuranceId',v_entry.insurance_id,
-    'job',v_entry.job,
-    'status',v_entry.status,
-    'services',v_services,
-    'rooms',v_rooms,
-    'examTypes',v_types,
-    'examsByRoom',coalesce(v_exams_by_room,'{}'::jsonb),
-    'serviceStates',v_states,
-    'activeService',v_entry.active_service,
-    'calledService',v_entry.called_service,
-    'calledLabel',v_entry.called_label,
-    'callDisplayMode',v_entry.call_display_mode,
-    'calledAt',v_entry.called_at_epoch_ms,
-    'attendingAt',v_entry.attending_at_epoch_ms,
-    'attendedAt',v_entry.attended_at_epoch_ms,
-    'releasedAt',v_entry.released_at_epoch_ms,
-    'exitTime',v_entry.exit_time
-  ) into v_result_patient
-  from app_private.favmed_queue_entries e
-  where e.id = v_entry.id;
+  select patient_row
+    into v_result_patient
+    from jsonb_array_elements(
+      app_private.favmed_get_relational_queue(false,v_day::text)->'queue'
+    ) patient_row
+   where patient_row->>'id'=p_patient_id;
 
   v_saved_result := jsonb_build_object(
     'changed',v_changed,
@@ -294,26 +274,20 @@ begin
   return v_saved_result;
 end;
 $function$
+;
 
-
-revoke all on function app_private.favmed_apply_relational_queue_operation(uuid,text,text,text,text) from public, anon;
+revoke all on function app_private.favmed_apply_relational_queue_operation(uuid,text,text,text,text) from public,anon;
 grant execute on function app_private.favmed_apply_relational_queue_operation(uuid,text,text,text,text) to authenticated;
-
-create or replace function public.favmed_apply_relational_queue_operation(
-  p_operation_id uuid,
-  p_patient_id text,
-  p_service text,
-  p_action text,
-  p_call_label text default null
-) returns jsonb
-language sql
-security invoker
-set search_path = ''
-as $function$
+CREATE OR REPLACE FUNCTION public.favmed_apply_relational_queue_operation(p_operation_id uuid, p_patient_id text, p_service text, p_action text, p_call_label text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE sql
+ SET search_path TO ''
+AS $function$
   select app_private.favmed_apply_relational_queue_operation(
     p_operation_id,p_patient_id,p_service,p_action,p_call_label
   );
-$function$;
+$function$
+;
 
-revoke all on function public.favmed_apply_relational_queue_operation(uuid,text,text,text,text) from public, anon;
+revoke all on function public.favmed_apply_relational_queue_operation(uuid,text,text,text,text) from public,anon;
 grant execute on function public.favmed_apply_relational_queue_operation(uuid,text,text,text,text) to authenticated;
