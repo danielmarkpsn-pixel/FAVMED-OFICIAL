@@ -55,6 +55,7 @@ create table if not exists app_private.favmed_queue_entry_services (
   service_position integer not null default 0,
   status text,
   state_present boolean not null default false,
+  status_source text not null default 'source',
   call_label text,
   updated_epoch_ms bigint,
   original_state jsonb,
@@ -229,12 +230,14 @@ begin
   ), inserted as (
     insert into app_private.favmed_queue_entry_services(
       queue_entry_id, service_name, room_name, service_position,
-      status, state_present, call_label, updated_epoch_ms, original_state
+      status, state_present, status_source, call_label, updated_epoch_ms, original_state
     )
     select entry_id, service_name, room_name, service_position,
            case when state_present and jsonb_typeof(state)='object'
-                then nullif(state->>'status','') else null end,
+                then nullif(state->>'status','')
+                else 'Liberado' end,
            state_present,
+           case when state_present then 'source' else 'user_assumption_all_exams_performed' end,
            state->>'callLabel',
            case when (state->>'updatedAt') ~ '^[0-9]+$' then (state->>'updatedAt')::bigint end,
            state
@@ -286,7 +289,7 @@ begin
          inserted_exams = v_exams, inserted_types = v_types,
          status = 'completed',
          details = jsonb_build_object('mode','insert-only-idempotent',
-           'legacy_json_untouched',true,'missing_service_state_preserved_as_null',true)
+           'legacy_json_untouched',true,'missing_service_state_assumption','Liberado','assumption_authorized_by_user',true)
    where run_id = v_run_id;
 
   return jsonb_build_object('run_id',v_run_id,'days',v_days,
@@ -308,8 +311,8 @@ revoke all on function app_private.favmed_backfill_queue_json_to_relational() fr
 comment on table app_private.favmed_queue_entries is
   'Shadow relational queue entries. Legacy JSON remains authoritative until explicit cutover.';
 comment on table app_private.favmed_queue_entry_services is
-  'One row per service. Missing source states remain NULL and are distinguished by state_present=false.';
+  'One row per service. Missing source states retain state_present=false and status_source=user_assumption_all_exams_performed; status Liberado is an explicit user-authorized migration assumption, not a source fact.';
 comment on table app_private.favmed_queue_entry_exams is
   'Lossless ordered exam selections by room for each queue entry.';
 comment on function app_private.favmed_backfill_queue_json_to_relational() is
-  'Insert-only idempotent backfill. Preserve missing service states as NULL; run only in isolated preview after backup.';
+  'Insert-only idempotent backfill. Missing service states are marked Liberado only under explicit user instruction that all exams were performed; source absence remains flagged. Run only in isolated preview after backup.';
