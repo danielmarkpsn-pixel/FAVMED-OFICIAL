@@ -240,10 +240,96 @@ begin
       status, call_label, updated_epoch_ms, original_state
     )
     select entry_id, service_name, room_name, service_position,
-           coalesce(state->>'status', 'Aguardando'),
+           coalesce(nullif(state->>'status',''), 'Aguardando'),
            state->>'callLabel',
-           case when (state->>'updatedAt') ~ '^[0-9]+$' then (state->>'updatedAt')::bigint end,
-           state
+           case when (state->>'updatedAt') ~ '^[0-9]+
+    on conflict (queue_entry_id, service_position) do nothing
+    returning 1
+  )
+  select count(*) into v_services from inserted;
+
+  with exam_source as (
+    select e.id as entry_id, room.key as room_name, exam.value as exam_name,
+           exam.ordinality::integer as exam_position
+      from app_private.favmed_queue_entries e
+      cross join lateral jsonb_each(
+        case when jsonb_typeof(e.original_payload->'examsByRoom')='object'
+             then e.original_payload->'examsByRoom' else '{}'::jsonb end
+      ) room
+      cross join lateral jsonb_array_elements_text(
+        case when jsonb_typeof(room.value)='array' then room.value else '[]'::jsonb end
+      ) with ordinality exam(value, ordinality)
+  ), inserted as (
+    insert into app_private.favmed_queue_entry_exams(queue_entry_id,room_name,exam_name,exam_position)
+    select entry_id, room_name, exam_name, exam_position from exam_source
+    on conflict (queue_entry_id, room_name, exam_position) do nothing
+    returning 1
+  )
+  select count(*) into v_exams from inserted;
+
+  with type_source as (
+    select e.id as entry_id, t.value as exam_type, t.ordinality::integer as type_position
+      from app_private.favmed_queue_entries e
+      cross join lateral jsonb_array_elements_text(
+        case when jsonb_typeof(e.original_payload->'examTypes')='array'
+             then e.original_payload->'examTypes' else '[]'::jsonb end
+      ) with ordinality t(value, ordinality)
+  ), inserted as (
+    insert into app_private.favmed_queue_entry_types(queue_entry_id,exam_type,type_position)
+    select entry_id, exam_type, type_position from type_source
+    on conflict (queue_entry_id, type_position) do nothing
+    returning 1
+  )
+  select count(*) into v_types from inserted;
+
+  update app_private.favmed_queue_backfill_runs
+     set finished_at = now(), source_days = v_days,
+         source_entries = (select coalesce(sum(jsonb_array_length(queue)),0)::integer from app_private.favmed_queue_days),
+         inserted_entries = v_entries, inserted_services = v_services,
+         inserted_exams = v_exams, inserted_types = v_types,
+         status = 'completed',
+         details = jsonb_build_object(
+           'mode','insert-only-idempotent',
+           'legacy_json_untouched',true,
+           'source_table','app_private.favmed_queue_days'
+         )
+   where run_id = v_run_id;
+
+  return jsonb_build_object(
+    'run_id',v_run_id,'days',v_days,'entries_inserted',v_entries,
+    'services_inserted',v_services,'exams_inserted',v_exams,
+    'exam_types_inserted',v_types,'status','completed'
+  );
+exception when others then
+  if v_run_id is not null then
+    update app_private.favmed_queue_backfill_runs
+       set finished_at=now(), status='failed',
+           details=jsonb_build_object('error',sqlstate,'message',sqlerrm)
+     where run_id=v_run_id;
+  end if;
+  raise;
+end;
+$function$;
+
+revoke all on function app_private.favmed_backfill_queue_json_to_relational() from public, anon, authenticated;
+
+comment on table app_private.favmed_queue_entries is
+  'Shadow relational queue entries. Legacy JSON remains authoritative until explicit cutover.';
+comment on table app_private.favmed_queue_entry_services is
+  'One row per service per queue entry; independent row-level transition target.';
+comment on table app_private.favmed_queue_entry_exams is
+  'Lossless ordered exam selections by room for each queue entry.';
+comment on function app_private.favmed_backfill_queue_json_to_relational() is
+  'Idempotent insert-only backfill from legacy queue JSON. Not granted to API roles; run only in isolated preview after backup.';
+ then (state->>'updatedAt')::bigint end,
+           case
+             when state ? 'status' then state
+             else state || jsonb_build_object(
+               '_migration_state_missing', true,
+               '_source_patient_status', original_payload->>'status',
+               '_migration_status_default', 'Aguardando'
+             )
+           end
       from service_rows
     on conflict (queue_entry_id, service_position) do nothing
     returning 1
