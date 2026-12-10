@@ -234,10 +234,13 @@ begin
     )
     select entry_id, service_name, room_name, service_position,
            case when state_present and jsonb_typeof(state)='object'
+                     and nullif(state->>'status','') is not null
                 then nullif(state->>'status','')
                 else 'Liberado' end,
            state_present,
-           case when state_present then 'source' else 'user_assumption_all_exams_performed' end,
+           case when state_present and jsonb_typeof(state)='object'
+                     and nullif(state->>'status','') is not null
+                then 'source' else 'user_assumption_all_exams_performed' end,
            state->>'callLabel',
            case when (state->>'updatedAt') ~ '^[0-9]+$' then (state->>'updatedAt')::bigint end,
            state
@@ -311,8 +314,8 @@ revoke all on function app_private.favmed_backfill_queue_json_to_relational() fr
 comment on table app_private.favmed_queue_entries is
   'Shadow relational queue entries. Legacy JSON remains authoritative until explicit cutover.';
 comment on table app_private.favmed_queue_entry_services is
-  'One row per service. Missing source states retain state_present=false and status_source=user_assumption_all_exams_performed; status Liberado is an explicit user-authorized migration assumption, not a source fact.';
+  'One row per service. Missing or blank source statuses retain original_state and are flagged with status_source=user_assumption_all_exams_performed; status Liberado is an explicit user-authorized migration assumption, not a source fact.';
 comment on table app_private.favmed_queue_entry_exams is
   'Lossless ordered exam selections by room for each queue entry.';
 comment on function app_private.favmed_backfill_queue_json_to_relational() is
-  'Insert-only idempotent backfill. Missing service states are marked Liberado only under explicit user instruction that all exams were performed; source absence remains flagged. Run only in isolated preview after backup.';
+  'Insert-only idempotent backfill. Missing or blank service statuses are marked Liberado only under explicit user instruction that all exams were performed; source absence remains flagged. Run only in isolated preview after backup.';
