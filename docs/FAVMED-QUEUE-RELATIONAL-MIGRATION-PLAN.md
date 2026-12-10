@@ -156,3 +156,18 @@ A listagem do Supabase sinalizou `app_private.favmed_queue_operations` com RLS d
 - Script de validação agregado e somente leitura criado em `supabase/tests/validate_favmed_relational_queue.sql`.
 - A implementação permanece em modo sombra: nenhum frontend foi comutado, nenhuma migration foi aplicada ao Supabase e nenhum dado operacional/financeiro foi alterado.
 - Próxima etapa obrigatória: aplicar apenas em ambiente de preview isolado, executar backfill, comparar paridade e testar concorrência antes de criar RPCs de leitura/escrita e adaptar telas.
+
+
+## 9. Conciliação financeira — auditoria complementar de 10/12/2026
+
+A comparação correta usa `service_day + patient_key + room_name + exam_name`, e não o nome digitado do paciente: o nome pode ter sido corrigido depois que o evento foi lançado. Com a chave estável, a comparação da fila atual com o ledger financeiro encontrou 6 diferenças pontuais em 03–09/12: cinco eventos de `Hemograma C.` e um evento de exame `TESTE` não aparecem no snapshot JSON atual. Isso não autoriza apagar eventos: a função `capture_finance_events_from_queue` usa `ON CONFLICT (source_key) DO NOTHING`, portanto o ledger é histórico e pode conter exames registrados antes de uma edição posterior da fila. Os dois serviços sem `serviceStates` da ficha auditada de 03/12 não geraram eventos financeiros correspondentes; não devem ser marcados como realizados.
+
+Retrato atual da tabela `public.favmed_finance_exam_events` para dezembro/2026:
+- 1.011 eventos, 324 pacientes distintos e 1.011 `source_key` distintos; nenhum grupo de `source_key` duplicado.
+- Os 1.011 eventos estão com `unit_amount` e `total_amount` nulos.
+- `public.favmed_insurance_exam_prices` tem zero registros; os 324 snapshots atuais da fila também não possuem `examPriceSnapshot`.
+- Há 3 eventos cujo `exam_name` é `TESTE`. Eles permanecem preservados no ledger; a eventual exclusão da visualização dos relatórios deve ser tratada como regra de apresentação separada, sem apagar o histórico.
+
+A RPC `public.favmed_finance_exam_report_data` monta os preços a partir de `favmed_finance_exam_events` e de `favmed_insurance_exam_prices`. Como ambos os caminhos estão sem valores cadastrados na fotografia consultada, o relatório apresenta exames sem preço e não pode atestar o consolidado monetário. Não inventar valores nem recalcular dezembro durante esta migração. A conciliação monetária exige recuperar/confirmar a tabela de preços correta ou o lançamento externo que a clínica usa e comparar os valores antes do corte.
+
+**Regra de migração:** preservar integralmente todos os eventos financeiros existentes, inclusive eventos que não aparecem mais no snapshot atual da fila. A validação financeira deve comparar contagem, `source_key`, dados de identificação, datas, convênio, empresa, sala e exame antes/depois; a igualdade com a fila JSON atual não é critério de aceite para um ledger histórico.
