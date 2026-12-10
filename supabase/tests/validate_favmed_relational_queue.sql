@@ -108,14 +108,23 @@ with source_services as (
 ), expected as (
   select count(*)::bigint as services_without_source_status
   from source_services
-  where not (state ? 'status')
+  where nullif(state->>'status','') is null
 ), actual as (
   select count(*)::bigint as services_flagged_missing_status
   from app_private.favmed_queue_entry_services
-  where original_state->>'_migration_state_missing'='true'
+  where status_source='user_assumption_all_exams_performed'
 )
 select expected.services_without_source_status,
        actual.services_flagged_missing_status,
        expected.services_without_source_status=actual.services_flagged_missing_status
          as missing_state_provenance_parity
 from expected cross join actual;
+
+
+-- Every service assigned by the explicit user assumption must be Liberado;
+-- source-backed states must remain distinguishable from assumed states.
+select
+  count(*) filter(where status_source='user_assumption_all_exams_performed')::bigint as assumed_services,
+  count(*) filter(where status_source='user_assumption_all_exams_performed' and status<>'Liberado')::bigint as assumed_services_not_released,
+  count(*) filter(where status_source='source')::bigint as source_status_services
+from app_private.favmed_queue_entry_services;
