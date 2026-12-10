@@ -65,3 +65,57 @@ left join app_private.favmed_queue_entries e
   on e.service_day=d.service_day
 group by d.service_day,d.queue
 order by d.service_day;
+
+
+-- Financial ledger preservation audit. Run before and after any future backfill;
+-- do not compare this historical ledger as if it were a live projection of queue JSON.
+select
+  count(*)::bigint as december_events,
+  count(distinct patient_key)::bigint as distinct_patients,
+  count(distinct source_key)::bigint as distinct_source_keys,
+  count(*) filter(where unit_amount is null)::bigint as events_without_unit_amount,
+  count(*) filter(where total_amount is null)::bigint as events_without_total_amount,
+  count(*) filter(where upper(exam_name)='TESTE')::bigint as test_named_events,
+  (select count(*) from public.favmed_insurance_exam_prices)::bigint as configured_exam_prices,
+  (select count(*) from public.favmed_insurance_exam_prices where active)::bigint as active_exam_prices
+from public.favmed_finance_exam_events
+where service_day >= date '2026-12-01'
+  and service_day < date '2027-01-01';
+
+select count(*)::bigint as duplicate_source_key_groups
+from (
+  select source_key
+  from public.favmed_finance_exam_events
+  where service_day >= date '2026-12-01'
+    and service_day < date '2027-01-01'
+  group by source_key
+  having count(*) > 1
+) duplicates;
+
+-- The relational backfill must explicitly flag every service whose source
+-- serviceStates object has no status; it must never infer completion from
+-- the aggregate patient status.
+with source_services as (
+  select d.service_day, p.value->>'id' as source_patient_id,
+         s.value as service_name,
+         coalesce(p.value->'serviceStates'->(s.value), '{}'::jsonb) as state
+  from app_private.favmed_queue_days d
+  cross join lateral jsonb_array_elements(d.queue) p(value)
+  cross join lateral jsonb_array_elements_text(
+    case when jsonb_typeof(p.value->'services')='array'
+         then p.value->'services' else '[]'::jsonb end
+  ) s(value)
+), expected as (
+  select count(*)::bigint as services_without_source_status
+  from source_services
+  where not (state ? 'status')
+), actual as (
+  select count(*)::bigint as services_flagged_missing_status
+  from app_private.favmed_queue_entry_services
+  where original_state->>'_migration_state_missing'='true'
+)
+select expected.services_without_source_status,
+       actual.services_flagged_missing_status,
+       expected.services_without_source_status=actual.services_flagged_missing_status
+         as missing_state_provenance_parity
+from expected cross join actual;
