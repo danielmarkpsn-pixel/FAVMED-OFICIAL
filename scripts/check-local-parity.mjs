@@ -26,7 +26,7 @@ if (!professional.toLocaleUpperCase("pt-BR").includes("FAVMED — PAINEL DO PROF
 if (!reception.includes("FAVMED_LOCAL_MODE") || !professional.includes("FAVMED_LOCAL_MODE") || !auth.includes("if (localMode)")) {
   throw new Error("O modo local precisa continuar sem autenticação.");
 }
-for (const rpc of ["favmed_get_relational_queue", "favmed_get_relational_queue_version", "favmed_update_queue_patient"]) {
+for (const rpc of ["favmed_get_relational_queue", "favmed_get_relational_queue_version", "favmed_update_relational_queue_patients", "favmed_apply_relational_queue_operation"]) {
   if (!cloud.includes(rpc)) throw new Error("Integração Supabase ausente: " + rpc);
 }
 for (const feature of ["uploadPatientDocument", "listSlideshow", "uploadSlideshow"]) {
@@ -55,10 +55,14 @@ if (!reception.includes('e.code==="QUEUE_CONFLICT"') ||
     !professional.includes('patients=await readQueue()')) {
   throw new Error("Recepção e profissional devem recarregar a fila após conflito de concorrência.");
 }
-if (!cloud.includes('rpc("favmed_update_queue_patients"') ||
+if (!cloud.includes('rpc("favmed_update_relational_queue_patients"') ||
+    !cloud.includes('p_operation_id: createOperationId()') ||
     !cloud.includes('p_changes: changes.map') ||
-    !cloud.includes('if (!isMissingRpc(error)) throw error;')) {
-  throw new Error("As alterações da fila devem usar gravação em lote e manter compatibilidade com bancos sem a nova RPC.");
+    !cloud.includes('rpc("favmed_apply_relational_queue_operation"') ||
+    cloud.includes('rpc("favmed_update_queue_patients"') ||
+    cloud.includes('rpc("favmed_update_queue_patient"') ||
+    cloud.includes('rpc("favmed_apply_queue_operation"')) {
+  throw new Error("A fila deve gravar exclusivamente pelas RPCs relacionais, com idempotência e sem fallback para JSON.");
 }
 const batchMigration = readFileSync("supabase/migrations/20261112000000_favmed_queue_batch_writes.sql", "utf8");
 for (const required of [
