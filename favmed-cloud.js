@@ -314,7 +314,7 @@
       } else {
         let observedVersion = null;
         try {
-          observedVersion = Number(await rpc("favmed_get_queue_version"));
+          observedVersion = Number(await rpc("favmed_get_relational_queue_version"));
         } catch (error) {
           // Older deployments remain compatible until the version RPC migration is applied.
           if (!isMissingRpc(error)) throw error;
@@ -329,7 +329,7 @@
           queueVersion = Math.max(queueVersion, observedVersion);
           return cloneQueueSnapshot(lastQueueSnapshot);
         }
-        data = await rpc("favmed_get_queue");
+        data = await rpc("favmed_get_relational_queue", { p_public: false, p_day: null });
       }
       queueVersion = Math.max(queueVersion, Number(data && data.version || 0));
       const queue = Array.isArray(data && data.queue) ? data.queue : [];
