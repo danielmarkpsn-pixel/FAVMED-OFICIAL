@@ -59,7 +59,7 @@ create table if not exists app_private.favmed_queue_entry_services (
   original_state jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint favmed_queue_entry_services_entry_name_uq unique(queue_entry_id, service_name)
+  constraint favmed_queue_entry_services_entry_position_uq unique(queue_entry_id, service_position)
 );
 
 create index if not exists favmed_queue_entry_services_room_status_idx
@@ -245,7 +245,7 @@ begin
            case when (state->>'updatedAt') ~ '^[0-9]+$' then (state->>'updatedAt')::bigint end,
            state
       from service_rows
-    on conflict (queue_entry_id, service_name) do nothing
+    on conflict (queue_entry_id, service_position) do nothing
     returning 1
   )
   select count(*) into v_services from inserted;
