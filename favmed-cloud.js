@@ -67,11 +67,21 @@
       /could not find the function|function .* does not exist|schema cache.*function/i.test(error.message || "")
     );
   }
+  function createOperationId() {
+    if (window.crypto && typeof window.crypto.randomUUID === "function") {
+      return window.crypto.randomUUID();
+    }
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+      const r = Math.random() * 16 | 0;
+      return (c === "x" ? r : (r & 3 | 8)).toString(16);
+    });
+  }
+
   async function rpcQueueWrite(args) {
     let attempt = 0;
     while (true) {
       try {
-        return await rpc("favmed_update_queue_patients", args);
+        return await rpc("favmed_update_relational_queue_patients", args);
       } catch (error) {
         const busy = !!error && (error.code === "QUEUE_BUSY" || error.code === "55P03" || /QUEUE_BUSY/.test(error.message || ""));
         if (!busy) throw error;
@@ -398,6 +408,7 @@
               // One transaction, one queue version increment and one Realtime event
               // for the complete user action, regardless of the number of patients.
               const data = await rpcQueueWrite({
+                p_operation_id: createOperationId(),
                 p_changes: changes.map(change => ({
                   id: change.id,
                   expected: change.oldPatient,
@@ -409,21 +420,6 @@
               queueVersion = Math.max(queueVersion, committedVersion);
               if (data && data.changed !== false && committedVersion > previousVersion) {
                 rememberLocalQueueVersion(committedVersion);
-              }
-            } catch (error) {
-              // Keep compatibility with projects where the batch migration has not
-              // yet been installed. Only a missing-function response may fall back.
-              if (!isMissingRpc(error)) throw error;
-              for (const change of changes) {
-                const data = await rpc("favmed_update_queue_patient", {
-                  p_patient_id: change.id,
-                  p_patient: change.newPatient,
-                  p_expected_patient: change.oldPatient
-                });
-                const previousVersion = queueVersion;
-                const committedVersion = Number(data && data.version || previousVersion + 1);
-                queueVersion = Math.max(queueVersion, committedVersion);
-                if (committedVersion > previousVersion) rememberLocalQueueVersion(committedVersion);
               }
             }
           }
@@ -488,13 +484,8 @@
       if (!patientId || !service || !allowed.includes(action)) {
         throw new Error("Comando de atendimento incompleto ou inválido.");
       }
-      const operationId = window.crypto && typeof window.crypto.randomUUID === "function"
-        ? window.crypto.randomUUID()
-        : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
-            const r = Math.random() * 16 | 0;
-            return (c === "x" ? r : (r & 3 | 8)).toString(16);
-          });
-      return await rpc("favmed_apply_queue_operation", {
+      const operationId = createOperationId();
+      return await rpc("favmed_apply_relational_queue_operation", {
         p_operation_id: operationId,
         p_patient_id: patientId,
         p_service: service,
