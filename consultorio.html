@@ -83,16 +83,40 @@ function workItemsOf(p){const services=servicesOf(p),rooms=Array.isArray(p.rooms
 function stateFor(p,service){if(!p.serviceStates||typeof p.serviceStates!=="object")p.serviceStates={};if(!p.serviceStates[service]){const legacyDone=p.status==="Atendido";const legacyItems=workItemsOf(p);const legacyTarget=p.calledService||(legacyItems.includes(p.activeService)?p.activeService:(legacyItems.length===1?legacyItems[0]:""));const legacyCalled=p.status==="Chamado"&&legacyTarget===service;p.serviceStates[service]={status:legacyDone?"Liberado":legacyCalled?"Chamado":"Aguardando",updatedAt:legacyDone?(p.attendedAt||p.created||Date.now()):(p.calledAt||p.created||Date.now())};}return p.serviceStates[service];}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 async function load(){if(busy)return;try{const next=await readQueue();if(busy)return;patients=next;render();}catch(e){if(!busy)$("list").innerHTML='<div class="empty">Sem conexão com o servidor FAVMED. Confira o endereço e se o servidor está aberto.</div>';}}
-async function mutate(id,action,serviceOverride){if(busy)return;busy=true;try{const list=await readQueue();const p=list.find(x=>String(x.id)===String(id));if(!p)throw Error("Paciente não encontrado. Atualize a tela.");const service=serviceOverride||$("service").value;if(!workItemsOf(p).includes(service))throw Error("Este paciente não tem este serviço ou consultório cadastrado.");if(!p.serviceStates||typeof p.serviceStates!=="object")p.serviceStates={};const current=stateFor(p,service);const allowedTransitions={call:["Aguardando"],repeat:["Chamado"],attend:["Chamado"],cancel:["Chamado"],release:["Atendendo"]};if(!allowedTransitions[action]||!allowedTransitions[action].includes(current.status))throw Error("Ação inválida para o estado atual do atendimento. Atualize a tela e tente novamente.");const now=Date.now();
-if(action==="call"||action==="repeat"){const label=(Array.isArray(p.rooms)?p.rooms.find(r=>ROOM_SERVICES[r]===service):"")||(p.room&&ROOM_SERVICES[p.room]===service?p.room:"")||Object.keys(ROOM_SERVICES).find(r=>ROOM_SERVICES[r]===service)||p.room||service;p.serviceStates[service]={...current,status:"Chamado",updatedAt:now,callLabel:label};p.activeService=service;p.status="Chamado";p.calledAt=now;p.calledService=service;p.calledLabel=label;p.callDisplayMode="room";}
-if(action==="cancel"){p.serviceStates[service]={...current,status:"Aguardando",updatedAt:now};const workItems=workItemsOf(p);const anotherActive=workItems.some(s=>s!==service&&["Chamado","Atendendo"].includes((p.serviceStates[s]||{}).status));p.status=anotherActive?"Chamado":"Aguardando";if(p.calledService===service){p.calledService="";p.calledLabel="";p.calledAt=0;}if(p.activeService===service)p.activeService="";}
-if(action==="attend"){p.serviceStates[service]={...current,status:"Atendendo",updatedAt:now};p.activeService=service;p.status="Chamado";p.calledService=service;p.attendingAt=now;}
-if(action==="release"){p.serviceStates[service]={...current,status:"Liberado",updatedAt:now};const workItems=workItemsOf(p);const allDone=workItems.length>0&&workItems.every(s=>(p.serviceStates[s]||{}).status==="Liberado");const anotherActive=workItems.some(s=>["Chamado","Atendendo"].includes((p.serviceStates[s]||{}).status));if(allDone){p.status="Atendido";p.attendedAt=now;p.exitTime=new Date(now).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});}else{p.status=anotherActive?"Chamado":"Aguardando";}p.activeService=service;p.releasedAt=now;}
-
-await writeQueue(list);patients=list;render();}catch(e){
-if(e&&e.code==="QUEUE_CONFLICT"&&!serverMode&&window.FAVMED_CLOUD&&!window.FAVMED_LOCAL_MODE){try{patients=await readQueue();render();}catch(_){}}
-alert(e.message||"Falha de comunicação com o servidor.");
-}finally{busy=false;}}
+async function mutate(id,action,serviceOverride){
+ if(busy)return;
+ busy=true;
+ try{
+  const service=serviceOverride||$("service").value;
+  if(window.FAVMED_CLOUD&&!window.FAVMED_LOCAL_MODE&&!serverMode){
+   const p=patients.find(x=>String(x.id)===String(id));
+   if(!p)throw Error("Paciente não encontrado. Atualize a tela.");
+   if(!workItemsOf(p).includes(service))throw Error("Este paciente não tem este serviço ou consultório cadastrado.");
+   const label=(Array.isArray(p.rooms)?p.rooms.find(r=>ROOM_SERVICES[r]===service):"")||(p.room&&ROOM_SERVICES[p.room]===service?p.room:"")||Object.keys(ROOM_SERVICES).find(r=>ROOM_SERVICES[r]===service)||p.room||service;
+   await window.FAVMED_CLOUD.applyQueueOperation({patientId:id,service,action,callLabel:label});
+   patients=await readQueue();
+   render();
+   return;
+  }
+  const list=await readQueue();
+  const p=list.find(x=>String(x.id)===String(id));
+  if(!p)throw Error("Paciente não encontrado. Atualize a tela.");
+  if(!workItemsOf(p).includes(service))throw Error("Este paciente não tem este serviço ou consultório cadastrado.");
+  if(!p.serviceStates||typeof p.serviceStates!=="object")p.serviceStates={};
+  const current=stateFor(p,service);
+  const allowedTransitions={call:["Aguardando"],repeat:["Chamado"],attend:["Chamado"],cancel:["Chamado"],release:["Atendendo"]};
+  if(!allowedTransitions[action]||!allowedTransitions[action].includes(current.status))throw Error("Ação inválida para o estado atual do atendimento. Atualize a tela e tente novamente.");
+  const now=Date.now();
+  if(action==="call"||action==="repeat"){const label=(Array.isArray(p.rooms)?p.rooms.find(r=>ROOM_SERVICES[r]===service):"")||(p.room&&ROOM_SERVICES[p.room]===service?p.room:"")||Object.keys(ROOM_SERVICES).find(r=>ROOM_SERVICES[r]===service)||p.room||service;p.serviceStates[service]={...current,status:"Chamado",updatedAt:now,callLabel:label};p.activeService=service;p.status="Chamado";p.calledAt=now;p.calledService=service;p.calledLabel=label;p.callDisplayMode="room";}
+  if(action==="cancel"){p.serviceStates[service]={...current,status:"Aguardando",updatedAt:now};const workItems=workItemsOf(p);const anotherActive=workItems.some(s=>s!==service&&["Chamado","Atendendo"].includes((p.serviceStates[s]||{}).status));p.status=anotherActive?"Chamado":"Aguardando";if(p.calledService===service){p.calledService="";p.calledLabel="";p.calledAt=0;}if(p.activeService===service)p.activeService="";}
+  if(action==="attend"){p.serviceStates[service]={...current,status:"Atendendo",updatedAt:now};p.activeService=service;p.status="Chamado";p.calledService=service;p.attendingAt=now;}
+  if(action==="release"){p.serviceStates[service]={...current,status:"Liberado",updatedAt:now};const workItems=workItemsOf(p);const allDone=workItems.length>0&&workItems.every(s=>(p.serviceStates[s]||{}).status==="Liberado");const anotherActive=workItems.some(s=>["Chamado","Atendendo"].includes((p.serviceStates[s]||{}).status));if(allDone){p.status="Atendido";p.attendedAt=now;p.exitTime=new Date(now).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});}else{p.status=anotherActive?"Chamado":"Aguardando";}p.activeService=service;p.releasedAt=now;}
+  await writeQueue(list);patients=list;render();
+ }catch(e){
+  if(e&&e.code==="QUEUE_CONFLICT"&&!serverMode&&window.FAVMED_CLOUD&&!window.FAVMED_LOCAL_MODE){try{patients=await readQueue();render();}catch(_){}}
+  alert(e.message||"Falha de comunicação com o servidor.");
+ }finally{busy=false;}
+}
 
 function patientFichaMarkup(p){
  const dateValue=value=>{if(!value)return "—";const parts=String(value).split("-");return parts.length===3?parts.reverse().join("/"):String(value);};
