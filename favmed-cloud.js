@@ -478,6 +478,30 @@
         }
       }
     },
+    async applyQueueOperation(options) {
+      await authReady;
+      const input = options && typeof options === "object" ? options : {};
+      const patientId = String(input.patientId || "").trim();
+      const service = String(input.service || "").trim();
+      const action = String(input.action || "").trim();
+      const allowed = ["call", "repeat", "attend", "cancel", "release"];
+      if (!patientId || !service || !allowed.includes(action)) {
+        throw new Error("Comando de atendimento incompleto ou inválido.");
+      }
+      const operationId = window.crypto && typeof window.crypto.randomUUID === "function"
+        ? window.crypto.randomUUID()
+        : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+            const r = Math.random() * 16 | 0;
+            return (c === "x" ? r : (r & 3 | 8)).toString(16);
+          });
+      return await rpc("favmed_apply_queue_operation", {
+        p_operation_id: operationId,
+        p_patient_id: patientId,
+        p_service: service,
+        p_action: action,
+        p_call_label: String(input.callLabel || "")
+      });
+    },
     async getPatientDocumentUrl(path) {
       await authReady;
       if (!currentProfile || !["master", "recepcao", "profissional"].includes(currentProfile.role)) {
