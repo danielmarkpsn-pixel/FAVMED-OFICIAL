@@ -47,6 +47,12 @@ Trigger em `app_private.favmed_queue_state`:
 
 A implementação atual de `favmed_apply_queue_operation` ainda bloqueia a linha do dia com `SELECT ... FOR UPDATE`, regrava o array JSON daquele dia e atualiza a linha singleton global de versão. O advisory lock por paciente reduz disputas lógicas, mas não remove a disputa física pela mesma linha diária.
 
+### Anomalia identificada na validação de estados
+
+Na fotografia consultada, 1 ficha de 03/12/2026 contém quatro serviços, mas somente dois objetos em `serviceStates`. Os serviços sem estado explícito são `Coleta / laboratório` (Sala 2) e `Audiometria` (Sala 3). A ficha tem status agregado `Atendido`, mas isso não comprova que cada serviço foi concluído: os eventos financeiros observados para essa ficha também não incluem esses dois serviços.
+
+Regra segura do backfill: **não inferir conclusão a partir do status geral do paciente**. Os dois serviços recebem estado operacional provisório `Aguardando` no destino relacional, e `original_state` recebe os marcadores `_migration_state_missing=true`, `_source_patient_status` e `_migration_status_default=Aguardando`. O `original_payload` JSON integral permanece intacto. Isso explicita a ausência de estado e evita marcar como concluído um serviço sem evidência. Nenhuma alteração é feita na fila JSON nem nos eventos financeiros de produção.
+
 ### Campos encontrados no JSON atual
 A amostra agregada contém identidade e dados cadastrais (id, nome, CPF, nascimento, empresa, convênio/id, função, documento), dia/horário/ordem, sala(s), serviço(s), tipos de exame, exames por sala, estados por serviço, status geral, prioridade, timestamps de chamada/atendimento/liberação, chamada da recepção e campos da Sala 5 (ASO pendente/realizado). O backfill deve tratar campos opcionais e ausentes, e não pode descartar chaves desconhecidas sem registrá-las.
 
