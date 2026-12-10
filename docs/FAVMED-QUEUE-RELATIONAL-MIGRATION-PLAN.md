@@ -11,7 +11,7 @@ Consulta executada no projeto Supabase `qzjkoyqmjueosevzhxqa`, em 10/12/2026:
 - `app_private.favmed_queue_days`: 7 dias, 324 itens de paciente no total.
 - Distribuição: 02/12: 60; 03/12: 48; 04/12: 50; 05/12: 5; 07/12: 45; 09/12: 74; 10/12: 42.
 - `app_private.favmed_queue_state`: 1 linha singleton, versão 12882; o campo queue dessa linha está vazio. A linha ainda funciona como contador/versão global.
-- `public.favmed_finance_exam_events`: 1007 eventos em dezembro/2026, 324 patient_key distintos. A soma de total_amount na tabela consultada retorna zero/nulo; ela não pode ser usada isoladamente para atestar a preservação dos valores financeiros. A origem de preços/valores e os relatórios financeiros precisam ser auditados separadamente.
+- `public.favmed_finance_exam_events`: 1011 eventos em dezembro/2026, 324 patient_key distintos. A soma de total_amount na tabela consultada retorna zero/nulo; ela não pode ser usada isoladamente para atestar a preservação dos valores financeiros. A origem de preços/valores e os relatórios financeiros precisam ser auditados separadamente.
 - Há 1 evento da Sala 5 na tabela financeira consultada; sua identidade e seu estado devem ser conferidos por chave de origem sem expor dados pessoais em logs.
 - As tabelas relacionais `public.patients`, `public.patient_visits` e `public.visit_exams` existem, mas a listagem de tabelas mostrou zero linhas nelas. Não assumir que são a fonte atual da fila nem reutilizá-las sem um mapeamento e prova de compatibilidade.
 
@@ -51,7 +51,7 @@ A implementação atual de `favmed_apply_queue_operation` ainda bloqueia a linha
 
 Na fotografia consultada, 1 ficha de 03/12/2026 contém quatro serviços, mas somente dois objetos em `serviceStates`. Os serviços sem estado explícito são `Coleta / laboratório` (Sala 2) e `Audiometria` (Sala 3). A ficha tem status agregado `Atendido`, mas isso não comprova que cada serviço foi concluído: os eventos financeiros observados para essa ficha também não incluem esses dois serviços.
 
-Regra segura do backfill: **não inferir conclusão a partir do status geral do paciente**. Os dois serviços recebem estado operacional provisório `Aguardando` no destino relacional, e `original_state` recebe os marcadores `_migration_state_missing=true`, `_source_patient_status` e `_migration_status_default=Aguardando`. O `original_payload` JSON integral permanece intacto. Isso explicita a ausência de estado e evita marcar como concluído um serviço sem evidência. Nenhuma alteração é feita na fila JSON nem nos eventos financeiros de produção.
+Regra aplicada ao backfill conforme instrução explícita do usuário de considerar todos os exames realizados: serviços sem estado individual ou com estado em branco recebem `Liberado` no destino relacional. Isso é uma **assunção de migração autorizada**, não um fato encontrado no JSON. A origem permanece rastreável: `state_present=false` quando a chave não existe e `status_source='user_assumption_all_exams_performed'`; o campo `original_state` mantém o valor original (inclusive null). O `original_payload` JSON integral permanece intacto. Essa regra não cria eventos financeiros nem inventa preços. Nenhuma alteração é feita na fila JSON nem nos eventos financeiros de produção.
 
 ### Campos encontrados no JSON atual
 A amostra agregada contém identidade e dados cadastrais (id, nome, CPF, nascimento, empresa, convênio/id, função, documento), dia/horário/ordem, sala(s), serviço(s), tipos de exame, exames por sala, estados por serviço, status geral, prioridade, timestamps de chamada/atendimento/liberação, chamada da recepção e campos da Sala 5 (ASO pendente/realizado). O backfill deve tratar campos opcionais e ausentes, e não pode descartar chaves desconhecidas sem registrá-las.
@@ -103,7 +103,7 @@ O JSON original pode ser mantido temporariamente como arquivo/snapshot de audito
 - Mapear todas as leituras/escritas, RPCs, funções, triggers, APIs e telas.
 - Capturar snapshot consistente dos JSONs de todos os dias e das tabelas financeiras/catálogos relacionadas.
 - Registrar contagens, valores, chaves únicas, distribuição por dia/sala/estado e checksums determinísticos.
-- Identificar fonte real dos preços/valores, pois total_amount dos 1007 eventos consultados não fornece uma soma confiável.
+- Identificar fonte real dos preços/valores, pois total_amount dos 1011 eventos consultados não fornece uma soma confiável.
 
 ### Fase B — schema sombra
 - Criar tabelas e índices relacionais em migration versionada no repositório.
@@ -135,7 +135,7 @@ O JSON original pode ser mantido temporariamente como arquivo/snapshot de audito
 ## 6. Critérios obrigatórios de aceite
 
 - Zero perda/duplicação de fichas, serviços ou exames na comparação canônica.
-- 1007 eventos financeiros de dezembro preservados como baseline observada, com source_key, paciente, data, empresa, convênio, sala e exame conferidos.
+- 1011 eventos financeiros de dezembro preservados como baseline observada, com source_key, paciente, data, empresa, convênio, sala e exame conferidos.
 - Valores financeiros comparados com a fonte correta de preços/lançamentos e com o relatório mensal; divergência zero ou explicada e aprovada.
 - Eventos Sala 5 realizados e reversões reproduzidos corretamente.
 - Nenhum refresh da Sala de Espera altera dados.
