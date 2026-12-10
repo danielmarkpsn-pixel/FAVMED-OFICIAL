@@ -146,17 +146,20 @@ O JSON original pode ser mantido temporariamente como arquivo/snapshot de audito
 
 A listagem do Supabase sinalizou `app_private.favmed_queue_operations` com RLS desabilitado. A migration que a criou revoga privilégios de `public`, `anon` e `authenticated`, e as chamadas são feitas por função privilegiada. Portanto, não habilitar RLS às cegas sem validar o owner e o caminho de acesso; tratar como item de defesa em profundidade, definir política deny-by-default e testar a função de idempotência antes de qualquer mudança. Não foi aplicada correção nesta auditoria.
 
-## 8. Estado desta entrega
+## 8. Estado desta entrega — atualização de 10/12/2026
 
-- Auditoria inicial de branch, tabelas, contagens, rotinas e triggers realizada.
-- Schema sombra relacional implementado em `supabase/migrations/20261210140000_favmed_relational_queue_shadow_schema.sql` na branch de trabalho.
-- O schema inclui fichas, serviços independentes, exames por sala, tipos de exame, versões por dia e log de backfill.
-- Backfill implementado como função insert-only e idempotente; mantém o JSON original em `original_payload` e não altera nem apaga a origem.
-- RLS habilitado e acesso direto negado para as tabelas privadas; a função de backfill não é concedida a anon/authenticated.
-- Script de validação agregado e somente leitura criado em `supabase/tests/validate_favmed_relational_queue.sql`.
-- A implementação permanece em modo sombra: nenhum frontend foi comutado, nenhuma migration foi aplicada ao Supabase e nenhum dado operacional/financeiro foi alterado.
-- Próxima etapa obrigatória: aplicar apenas em ambiente de preview isolado, executar backfill, comparar paridade e testar concorrência antes de criar RPCs de leitura/escrita e adaptar telas.
-
+- Migration `20261210140000_favmed_relational_queue_shadow_schema.sql` aplicada ao Supabase oficial `qzjkoyqmjueosevzhxqa`, após solicitação do usuário para implementar e testar diretamente no projeto existente.
+- As seis tabelas sombra foram criadas em `app_private`, com RLS habilitado, políticas deny-all e sem privilégios diretos de leitura para `anon` e `authenticated`.
+- A função de backfill foi executada com sucesso, sem alterar nem apagar as tabelas JSON de origem.
+- Primeira carga: 7 dias, 324 fichas, 667 serviços, 1009 exames e 325 tipos de exame.
+- Validação agregada: paridade exata entre origem e destino para fichas, serviços, exames e tipos; 324 de 324 payloads originais conferidos por igualdade JSONB (`original_payload = payload`).
+- Idempotência: segunda execução inseriu zero fichas, zero serviços, zero exames e zero tipos.
+- Estados sem informação individual: 2 serviços foram registrados como `Liberado` pela assunção explicitamente autorizada pelo usuário, identificados com `status_source='user_assumption_all_exams_performed'`; os outros 665 estados vieram da fonte.
+- A fila JSON permanece intacta e continua sendo a fonte operacional. A versão JSON observada antes/depois do backfill permaneceu 12885; não houve alteração de conteúdo da fila pela migração.
+- O ledger financeiro de dezembro permaneceu com 1011 eventos na conferência após a carga. Nenhum preço ou valor financeiro foi inventado nem alterado.
+- **Ainda não houve corte do frontend:** Recepção, Painel Profissional, Sala de Espera, Financeiro e Sala 5 continuam lendo/escrevendo pelo caminho JSON atual. As tabelas relacionais estão em modo sombra.
+- Portanto, esta etapa comprova criação, backfill, paridade dos dados e idempotência; ainda não comprova o comportamento funcional ou concorrente do FAVMED usando as tabelas relacionais.
+- Próxima etapa: criar RPCs relacionais de leitura/escrita e implementar uma leitura paralela comparativa no Preview, mantendo o JSON como caminho ativo até a validação funcional e concorrente.
 
 ## 9. Conciliação financeira — auditoria complementar de 10/12/2026
 
@@ -173,8 +176,10 @@ A RPC `public.favmed_finance_exam_report_data` monta os preços a partir de `fav
 **Regra de migração:** preservar integralmente todos os eventos financeiros existentes, inclusive eventos que não aparecem mais no snapshot atual da fila. A validação financeira deve comparar contagem, `source_key`, dados de identificação, datas, convênio, empresa, sala e exame antes/depois; a igualdade com a fila JSON atual não é critério de aceite para um ledger histórico.
 
 
-## 10. Ambiente de validação disponível
+## 10. Ambiente de validação e limites
 
-A listagem de branches do projeto Supabase em 10/12/2026 retornou somente `main`, que é o banco de produção. Não há branch de desenvolvimento/preview existente para executar DDL e backfill isolados. O ambiente de execução desta sessão também não possui PostgreSQL/psql, Docker ou Supabase CLI local para validar a migration contra um servidor PostgreSQL descartável.
+Em 10/12/2026, o usuário autorizou seguir diretamente no projeto Supabase oficial, sem criar outro ambiente e mantendo o JSON original. A branch `main` é a base de produção; não foi criada branch nem projeto adicional.
 
-Por segurança e conforme a restrição de não criar outra branch, a migration não foi aplicada à produção e o backfill não foi executado. O status verde do Vercel valida o build web, não a sintaxe/execução da migration SQL. A próxima etapa de execução exige um banco PostgreSQL isolado já disponível/autorizado; sem ele, continuar para DDL ou backfill na produção seria inseguro.
+A migration e o backfill foram executados no projeto oficial, limitados às novas tabelas sombra. A origem JSON e o ledger financeiro não foram modificados. Como o Preview Vercel utiliza o mesmo projeto Supabase oficial, ele não constitui isolamento de banco.
+
+Os testes realizados nesta etapa são de criação de schema, RLS/privilégios, backfill, paridade agregada, igualdade do payload original e idempotência. Não foram realizados ainda testes de escrita/leitura pelas telas, carga concorrente, rollback operacional ou failover entre JSON e relacional. Não declarar a migração concluída nem comutar o frontend até que esses testes sejam implementados e aprovados.
