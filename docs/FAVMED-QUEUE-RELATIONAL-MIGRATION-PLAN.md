@@ -171,3 +171,10 @@ Retrato atual da tabela `public.favmed_finance_exam_events` para dezembro/2026:
 A RPC `public.favmed_finance_exam_report_data` monta os preços a partir de `favmed_finance_exam_events` e de `favmed_insurance_exam_prices`. Como ambos os caminhos estão sem valores cadastrados na fotografia consultada, o relatório apresenta exames sem preço e não pode atestar o consolidado monetário. Não inventar valores nem recalcular dezembro durante esta migração. A conciliação monetária exige recuperar/confirmar a tabela de preços correta ou o lançamento externo que a clínica usa e comparar os valores antes do corte.
 
 **Regra de migração:** preservar integralmente todos os eventos financeiros existentes, inclusive eventos que não aparecem mais no snapshot atual da fila. A validação financeira deve comparar contagem, `source_key`, dados de identificação, datas, convênio, empresa, sala e exame antes/depois; a igualdade com a fila JSON atual não é critério de aceite para um ledger histórico.
+
+
+## 10. Ambiente de validação disponível
+
+A listagem de branches do projeto Supabase em 10/12/2026 retornou somente `main`, que é o banco de produção. Não há branch de desenvolvimento/preview existente para executar DDL e backfill isolados. O ambiente de execução desta sessão também não possui PostgreSQL/psql, Docker ou Supabase CLI local para validar a migration contra um servidor PostgreSQL descartável.
+
+Por segurança e conforme a restrição de não criar outra branch, a migration não foi aplicada à produção e o backfill não foi executado. O status verde do Vercel valida o build web, não a sintaxe/execução da migration SQL. A próxima etapa de execução exige um banco PostgreSQL isolado já disponível/autorizado; sem ele, continuar para DDL ou backfill na produção seria inseguro.
