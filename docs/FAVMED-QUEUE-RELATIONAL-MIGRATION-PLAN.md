@@ -143,6 +143,10 @@ A listagem do Supabase sinalizou `app_private.favmed_queue_operations` com RLS d
 ## 8. Estado desta entrega
 
 - Auditoria inicial de branch, tabelas, contagens, rotinas e triggers realizada.
-- Este documento registra o desenho e os critérios para a próxima etapa.
-- Nenhuma migration foi aplicada ao Supabase; nenhuma linha operacional ou financeira foi alterada.
-- Nenhuma publicação em produção foi realizada.
+- Schema sombra relacional implementado em `supabase/migrations/20261210140000_favmed_relational_queue_shadow_schema.sql` na branch de trabalho.
+- O schema inclui fichas, serviços independentes, exames por sala, tipos de exame, versões por dia e log de backfill.
+- Backfill implementado como função insert-only e idempotente; mantém o JSON original em `original_payload` e não altera nem apaga a origem.
+- RLS habilitado e acesso direto negado para as tabelas privadas; a função de backfill não é concedida a anon/authenticated.
+- Script de validação agregado e somente leitura criado em `supabase/tests/validate_favmed_relational_queue.sql`.
+- A implementação permanece em modo sombra: nenhum frontend foi comutado, nenhuma migration foi aplicada ao Supabase e nenhum dado operacional/financeiro foi alterado.
+- Próxima etapa obrigatória: aplicar apenas em ambiente de preview isolado, executar backfill, comparar paridade e testar concorrência antes de criar RPCs de leitura/escrita e adaptar telas.
